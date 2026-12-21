@@ -1,0 +1,297 @@
+"""Zero-dependency universal launcher and one-shot build pipeline for any OS and any Agent.
+Automatically locates an isolated .venv or Python 3.10+ interpreter, forces UTF-8 I/O
+(eliminating Windows GBK crashes), and provides a single high-level `build` command."""
+import argparse
+import json
+import os
+from pathlib import Path
+import platform
+import shutil
+import subprocess
+import sys
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+SKILL_ROOT = SCRIPT_DIR.parent
+
+
+def _force_utf8():
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
+def _venv_py(base):
+    base = Path(base)
+    return base / ("Scripts/python.exe" if platform.system() == "Windows" else "bin/python")
+
+
+def _probe_python(exe, need_docx=False):
+    exe = str(exe)
+    code = (
+        "import sys; ok = sys.version_info >= (3, 10)"
+        + ("; import docx, lxml, PIL" if need_docx else "")
+        + "; raise SystemExit(0 if ok else 1)"
+    )
+    try:
+        res = subprocess.run([exe, "-B", "-c", code], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+        return res.returncode == 0
+    except Exception:
+        return False
+
+
+def find_best_python(need_docx=True):
+    """Locate the best Python interpreter (preferring isolated .venv with dependencies installed)."""
+    candidates = []
+    override = os.environ.get("CDP_PYTHON")
+    if override:
+        candidates.append(override)
+    for base in (Path.cwd() / ".venv", SKILL_ROOT / ".venv", Path.cwd().parent / ".venv"):
+        vp = _venv_py(base)
+        if vp.is_file():
+            candidates.append(str(vp))
+    candidates.append(sys.executable)
+    for name in ("python3.13", "python3.12", "python3.11", "python3.10", "python3", "python"):
+        hit = shutil.which(name)
+        if hit and hit not in candidates:
+            candidates.append(hit)
+    for extra in (
+        "/opt/homebrew/bin/python3.12",
+        "/opt/homebrew/bin/python3.11",
+        "/usr/local/bin/python3.12",
+        "/usr/local/bin/python3.11",
+    ):
+        if Path(extra).is_file() and extra not in candidates:
+            candidates.append(extra)
+
+    if need_docx:
+        for exe in candidates:
+            if _probe_python(exe, need_docx=True):
+                return exe, True
+    for exe in candidates:
+        if _probe_python(exe, need_docx=False):
+            return exe, False
+    return sys.executable, False
+
+
+def _exec_script(py_exe, script_name, extra_args, capture=False):
+    env = os.environ.copy()
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    cmd = [py_exe, "-B", "-X", "utf8", str(SCRIPT_DIR / script_name), *extra_args]
+    if capture:
+        return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", env=env)
+    return subprocess.run(cmd, env=env)
+
+
+def run_build_pipeline(args):
+    draft = Path(args.draft).resolve()
+    out_dir = Path(args.out).resolve()
+    if not draft.is_file():
+        print(json.dumps({"ok": False, "error": f"找不到草稿文件: {draft}"}, ensure_ascii=False))
+        return 1
+    if out_dir.exists():
+        print(json.dumps({"ok": False, "error": f"输出目录已存在，请换用新目录名: {out_dir}"}, ensure_ascii=False))
+        return 1
+
+    py_exe, has_docx = find_best_python(need_docx=True)
+    doc_probe = _exec_script(py_exe, "doctor.py", [], capture=True)
+    if doc_probe.returncode != 0:
+        print(json.dumps({"ok": False, "error": "环境探测失败: " + doc_probe.stderr}, ensure_ascii=False))
+        return 1
+    env_info = json.loads(doc_probe.stdout)
+    tier = env_info.get("tier", 1)
+
+    if not has_docx or not env_info["capabilities"]["docx_build_and_edit"]:
+        print(json.dumps({
+            "ok": False,
+            "tier": tier,
+            "tier_label": env_info.get("tier_label"),
+            "error": "当前环境缺少 Word 生成依赖（python-docx/lxml/Pillow）或 Python < 3.10",
+            "next_actions": [
+                "先征得用户同意，然后运行: python scripts/run.py setup --install --venv .venv --verify",
+                "若环境无法安装依赖，请自动降级为 Tier 1/Tier 0：交付 Markdown 正文、引文核对结果与手工排版清单。",
+            ],
+        }, ensure_ascii=False, indent=2))
+        return 2
+
+    used_preview = False
+    layout_path = None
+    built_docx = None
+    build_stderr = ""
+
+    if tier >= 3 and not args.draft_only:
+        res = _exec_script(py_exe, "preview.py", [str(draft), str(out_dir)], capture=True)
+        used_preview = True
+        layout_path = out_dir / "layout.json"
+        if layout_path.is_file():
+            stats = json.loads(layout_path.read_text("utf-8"))
+            built_docx = out_dir / stats.get("document", "draft.docx")
+        else:
+            build_stderr = (res.stdout + "\n" + res.stderr).strip()
+            print(json.dumps({"ok": False, "tier": tier, "stage": "preview", "error": build_stderr[-1000:]}, ensure_ascii=False, indent=2))
+            return 1
+    else:
+        out_dir.mkdir(parents=True, exist_ok=False)
+        built_docx = out_dir / "draft.docx"
+        res = _exec_script(py_exe, "report.py", [str(draft), str(built_docx), "--draft-only"], capture=True)
+        if res.returncode != 0 or not built_docx.is_file():
+            print(json.dumps({"ok": False, "tier": tier, "stage": "report", "error": (res.stdout + "\n" + res.stderr).strip()[-1000:]}, ensure_ascii=False, indent=2))
+            return 1
+
+    final_docx = built_docx
+    merge_notes = []
+    if args.template:
+        tpl = Path(args.template).resolve()
+        if not tpl.is_file():
+            print(json.dumps({"ok": False, "error": f"找不到学校模板文件: {tpl}"}, ensure_ascii=False))
+            return 1
+        if args.keep_front:
+            merged_f = out_dir / ("with_front.docx" if args.keep_back else "final_merged.docx")
+            margs = [str(tpl), "--merge-front", str(final_docx), "--output", str(merged_f)]
+            if args.front_until:
+                margs.extend(["--front-until", str(args.front_until)])
+            mr = _exec_script(py_exe, "template.py", margs, capture=True)
+            if mr.returncode != 0:
+                print(json.dumps({"ok": False, "stage": "merge_front", "error": (mr.stdout + "\n" + mr.stderr).strip()[-800:]}, ensure_ascii=False, indent=2))
+                return 1
+            final_docx = merged_f
+            merge_notes.append("已保留学校模板前置封面与声明页")
+        if args.keep_back:
+            merged_b = out_dir / "final_merged.docx"
+            margs = [str(tpl), "--merge-back", str(final_docx), "--output", str(merged_b)]
+            if args.back_from:
+                margs.extend(["--back-from", str(args.back_from)])
+            mr = _exec_script(py_exe, "template.py", margs, capture=True)
+            if mr.returncode != 0:
+                print(json.dumps({"ok": False, "stage": "merge_back", "error": (mr.stdout + "\n" + mr.stderr).strip()[-800:]}, ensure_ascii=False, indent=2))
+                return 1
+            final_docx = merged_b
+            merge_notes.append("已保留学校模板末页评审表/附页")
+
+    # Run unified check_all + compliance report on built_docx (and OOXML check on merged copy if merged)
+    comp_md = out_dir / "验收报告.md"
+    check_args = [str(built_docx), "--draft", str(draft), "--compliance-md", str(comp_md), "--summary"]
+    if layout_path and layout_path.is_file():
+        check_args.extend(["--layout", str(layout_path)])
+    if args.preset:
+        check_args.extend(["--preset", args.preset])
+    chk = _exec_script(py_exe, "check_all.py", check_args, capture=True)
+    chk_data = {}
+    try:
+        chk_data = json.loads(chk.stdout)
+    except Exception:
+        chk_data = {"passed": False, "blocking_errors": ["check_all 输出解析失败: " + (chk.stdout + chk.stderr)[:400]], "next_actions": []}
+
+    merged_ooxml_ok = None
+    if final_docx != built_docx:
+        vr = _exec_script(py_exe, "template.py", [str(final_docx), "--validate"], capture=True)
+        merged_ooxml_ok = vr.returncode == 0
+
+    summary = {
+        "ok": bool(chk_data.get("passed")) and (merged_ooxml_ok is not False),
+        "tier": tier,
+        "used_libreoffice_preview": used_preview,
+        "python_used": py_exe,
+        "built_docx": str(built_docx),
+        "output_docx": str(final_docx),
+        "merge_notes": merge_notes,
+        "merged_ooxml_ok": merged_ooxml_ok,
+        "compliance_report_md": str(comp_md) if comp_md.is_file() else None,
+        "compliance_summary": chk_data.get("compliance_summary"),
+        "summary_counts": chk_data.get("summary_counts"),
+        "blocking_errors": chk_data.get("blocking_errors", []),
+        "warnings": chk_data.get("warnings", []),
+        "next_actions": chk_data.get("next_actions", []),
+    }
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return 0 if summary["ok"] else 1
+
+
+SCRIPT_MAP = {
+    "doctor": ("doctor.py", False),
+    "setup": ("setup_env.py", False),
+    "presets": ("presets.py", False),
+    "init": ("init_draft.py", False),
+    "check": ("check_all.py", True),
+    "compliance": ("compliance_report.py", True),
+    "preview": ("preview.py", True),
+    "report": ("report.py", True),
+    "template": ("template.py", True),
+    "cite": ("cite.py", False),
+    "manuscript": ("manuscript.py", False),
+    "session": ("session.py", False),
+    "selftest": ("selftest.py", True),
+    "compat": ("compat_harness.py", False),
+}
+
+
+def main():
+    _force_utf8()
+    if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help"):
+        print(
+            "用法: python scripts/run.py <子命令> [参数...]\n"
+            "可用子命令:\n"
+            "  setup       环境检查与经授权的独立虚拟环境安装/自检\n"
+            "  doctor      只读环境与能力层级探测 (Tier 1-3)\n"
+            "  presets     查看或生成高校格式规则预设 (hutb-thesis/gb-thesis 等)\n"
+            "  init        生成草稿 JSON 或导入 Markdown (--from-md / --preset)\n"
+            "  extract     从任意高校 Word 模板提取格式规则\n"
+            "  build       一键流水线：生成/分页 + 可选保留学校封面/末页 + 综合质检 + 格式验收报告\n"
+            "  check       运行一键质检 (check_all.py)\n"
+            "  compliance  生成逐项格式验收对比报告 (compliance_report.py)\n"
+            "  template    扫描、批注、修订、清理或合并模板\n"
+            "  cite / manuscript / session / selftest / compat\n"
+        )
+        return 0
+
+    cmd = sys.argv[1]
+    rest = sys.argv[2:]
+
+    if cmd == "build":
+        ap = argparse.ArgumentParser(prog="run.py build", description="One-shot build, optional template merge, quality gate, and compliance report.")
+        ap.add_argument("draft", help="Path to draft.json")
+        ap.add_argument("--out", required=True, help="New output directory")
+        ap.add_argument("--template", help="Optional university .docx template for preserving front/back pages")
+        ap.add_argument("--keep-front", action="store_true", help="Preserve cover & declaration front pages from --template")
+        ap.add_argument("--keep-back", action="store_true", help="Preserve back review/grading pages from --template")
+        ap.add_argument("--front-until", type=int, help="Optional 1-based boundary element count for --keep-front")
+        ap.add_argument("--back-from", type=int, help="Optional 1-based start element index for --keep-back")
+        ap.add_argument("--preset", help="Optional preset id for compliance comparison")
+        ap.add_argument("--draft-only", action="store_true", help="Skip LibreOffice pagination and build draft-only Word")
+        return run_build_pipeline(ap.parse_args(rest))
+
+    if cmd == "extract":
+        py_exe, _ = find_best_python(need_docx=True)
+        if not rest:
+            print("用法: python scripts/run.py extract <学校模板.docx> [--output extracted_rules.json]")
+            return 2
+        return _exec_script(py_exe, "template.py", [rest[0], "--extract-rules", *rest[1:]]).returncode
+
+    if cmd == "merge-front":
+        py_exe, _ = find_best_python(need_docx=True)
+        if len(rest) < 2:
+            print("用法: python scripts/run.py merge-front <学校模板.docx> <正文稿.docx> --output <成品.docx>")
+            return 2
+        return _exec_script(py_exe, "template.py", [rest[0], "--merge-front", rest[1], *rest[2:]]).returncode
+
+    if cmd == "merge-back":
+        py_exe, _ = find_best_python(need_docx=True)
+        if len(rest) < 2:
+            print("用法: python scripts/run.py merge-back <学校模板.docx> <正文稿.docx> --output <成品.docx>")
+            return 2
+        return _exec_script(py_exe, "template.py", [rest[0], "--merge-back", rest[1], *rest[2:]]).returncode
+
+    if cmd in SCRIPT_MAP:
+        script_name, need_docx = SCRIPT_MAP[cmd]
+        py_exe, _ = find_best_python(need_docx=need_docx)
+        return _exec_script(py_exe, script_name, rest).returncode
+
+    print(f"未知子命令: {cmd}，运行 python scripts/run.py --help 查看帮助")
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

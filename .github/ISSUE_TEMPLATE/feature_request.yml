@@ -1,0 +1,18 @@
+name: 功能建议
+description: 提议新的文种、格式规则、工作流程或文档改进
+title: "[建议] "
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 你在哪一步遇到了困难？
+      description: 请只用虚构内容说明场景，避免分享个人材料或受限模板。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 希望得到怎样的结果？
+      description: 如涉及格式规范，可附学校公开发布的通知链接和适用届别。
+    validations:
+      required: true

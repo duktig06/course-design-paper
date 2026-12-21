@@ -1,0 +1,28 @@
+name: 报告问题
+description: 安装、Word 排版、引文核查或技能调用出现异常
+title: "[问题] "
+body:
+  - type: markdown
+    attributes:
+      value: 请用合成样例复现。请勿上传真实论文、原始模板、完整路径或账号信息。涉及漏洞请先阅读 SECURITY.md。
+  - type: input
+    id: environment
+    attributes:
+      label: 使用环境
+      placeholder: 例如 v1.0.0、Windows 11、Python 3.12、Tier 2
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 最好用 examples 里的样例说明。若使用客户端，请说明名称和版本。
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 预期结果与实际结果
+      description: 可附脱敏后的错误摘要和退出码。
+    validations:
+      required: true
