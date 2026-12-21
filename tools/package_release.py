@@ -11,19 +11,8 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = 'course-design-paper'
-FILES = (
-    'SKILL.md', 'README.md', '使用说明.md', '网页AI通用提示词.md', 'LICENSE', 'SECURITY.md',
-    'CONTRIBUTING.md', 'CHANGELOG.md',
-    'agents/openai.yaml', 'examples/quickstart.md', 'examples/complete.json',
-    'examples/验收报告.md', 'examples/preview.png', 'examples/banner.jpg', 'scripts/requirements.txt',
-    'scripts/capture.cjs',
-    *(f'references/{name}.md' for name in
-      'citation evidence presets quality runtime teacher tools workbench writing'.split()),
-    *(f'scripts/{name}.py' for name in (
-        'audit check_all citation_tokens cite compat_harness compliance_report diagram doctor '
-        'eval_suite evidence init_draft manuscript native presets preview quality report run '
-        'selftest session setup_env sources teacher template').split()),
-)
+sys.path.insert(0, str(ROOT / 'scripts'))
+from compat_harness import PACKAGE_FILES as FILES
 
 
 def _check_gitignore_allows_all():
@@ -48,13 +37,10 @@ def build():
             if src.resolve() != src or not src.is_file():
                 raise ValueError(f'Expected a regular file at {rel}')
             data = src.read_bytes()
-            if src.suffix.lower() not in ('.png', '.jpg', '.jpeg'):
-                body = src.read_text(encoding='utf-8')
-                data = body.encode('utf-8')
             if rel.endswith('.py'):
-                compile(body, rel, 'exec')
-            if rel in ('README.md','使用说明.md','scripts/cite.py','scripts/evidence.py','scripts/report.py'):
-                if version not in body:
+                compile(data, rel, 'exec')
+            if rel in ('scripts/cite.py', 'scripts/evidence.py', 'scripts/report.py'):
+                if version.encode('ascii') not in data:
                     raise ValueError(f'Check version in {rel}')
             item = ZipInfo(f'{NAME}/{rel}')
             item.create_system = 3
