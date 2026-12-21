@@ -9,7 +9,7 @@ body:
     id: environment
     attributes:
       label: 使用环境
-      placeholder: 例如 v1.0.0、Windows 11、Python 3.12、Tier 2
+      placeholder: 例如 v1.1.0、Windows 11、Python 3.12、Tier 2
     validations:
       required: true
   - type: textarea
