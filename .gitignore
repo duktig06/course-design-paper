@@ -3,8 +3,8 @@
 !/.gitignore
 !/.gitattributes
 !/README.md
-!/使用说明.md
-!/网页AI通用提示词.md
+!/user-guide.md
+!/web-ai-prompt.md
 !/LICENSE
 !/SECURITY.md
 !/CONTRIBUTING.md
@@ -33,10 +33,13 @@
 !/.github/
 !/.github/workflows/
 !/.github/workflows/ci.yml
+!/.github/workflows/macos-check.yml
 !/examples/complete.json
-!/examples/验收报告.md
+!/examples/compliance-report.md
 !/examples/preview.png
 !/examples/banner.jpg
+!/examples/logo.svg
+!/examples/demo.gif
 !/.github/ISSUE_TEMPLATE/
 !/.github/ISSUE_TEMPLATE/bug_report.yml
 !/.github/ISSUE_TEMPLATE/feature_request.yml
