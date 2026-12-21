@@ -34,6 +34,11 @@
 !/.github/workflows/
 !/.github/workflows/ci.yml
 !/.github/workflows/macos-check.yml
+!/.github/workflows/pages.yml
+!/docs/
+!/docs/index.html
+!/docs/assets/
+!/docs/assets/*
 !/examples/complete.json
 !/examples/compliance-report.md
 !/examples/preview.png
