@@ -1,6 +1,6 @@
 # 课设与论文助手
 
-[![跨平台检查](https://github.com/duktig06/course-design-paper/actions/workflows/ci.yml/badge.svg)](https://github.com/duktig06/course-design-paper/actions/workflows/ci.yml) · **v1.0.0** · Python 3.10+ · [MIT](LICENSE)
+[![跨平台检查](https://github.com/duktig06/course-design-paper/actions/workflows/ci.yml/badge.svg)](https://github.com/duktig06/course-design-paper/actions/workflows/ci.yml) [![最新版本](https://img.shields.io/github/v/release/duktig06/course-design-paper)](https://github.com/duktig06/course-design-paper/releases/latest) · Python 3.10+ · [MIT](LICENSE)
 
 **把中文论文初稿变成可编辑的 Word，并看清哪些地方还没通过检查。** 用课程要求或学校模板核对版式，逐条比对正文引文和文末题录，生成能对照阅读的验收报告。也可以只用它整理选题、做证据表或审阅已有稿件。
 
@@ -35,7 +35,14 @@
 
 **在网页 AI 中试用** · 复制[通用提示词](网页AI通用提示词.md)，再粘贴已脱敏的任务要求。可以直接获得提纲、证据清单和修改建议。网页端能否生成文件取决于所用平台。
 
-**在 Codex 等本地 Agent 中使用** · 下载 [Release](https://github.com/duktig06/course-design-paper/releases/latest) 中的安装包，解压后把完整的 `course-design-paper` 文件夹放进技能目录，例如 `~/.agents/skills/`。确认路径为 `~/.agents/skills/course-design-paper/SKILL.md`，已有同名版本请先备份。开启新会话，也可直接指定 [SKILL.md](SKILL.md) 的本地路径。
+**在本地 Agent 客户端中使用** · 下载 [Release](https://github.com/duktig06/course-design-paper/releases/latest) 中的安装包（建议用系统自带图形解压工具解压，避免部分旧版命令行 `unzip` 无法正确显示中文文件名），将完整的 `course-design-paper` 文件夹放入对应客户端的技能目录（已有同名版本请先备份），然后开启新会话或直接指定 [SKILL.md](SKILL.md) 路径：
+
+| 客户端 | 推荐技能目录 | 示例调用 |
+| --- | --- | --- |
+| **Codex / Antigravity** | `~/.agents/skills/course-design-paper/` | `$course-design-paper ...` 或直接提问 |
+| **Claude Code** | `~/.claude/skills/course-design-paper/` | `/course-design-paper ...` 或直接提问 |
+| **Cursor** | `.cursor/skills/course-design-paper/` | 对话中提及技能或指定 `SKILL.md` |
+| **其他 Agent Skills 客户端** | 对应技能根目录下的 `course-design-paper/` | 确认存在 `course-design-paper/SKILL.md` |
 
 > $course-design-paper 请对照我提供的评分表和初稿，列出每条要求对应的段落、证据缺口和改法。保留原件，只在副本中修订。生成 Word 后，告诉我哪些格式已核对、哪些仍要在打印预览中确认。
 
@@ -70,6 +77,6 @@ python scripts/run.py compat --summary
 python scripts/eval_suite.py benchmark
 ```
 
-最后一条需要使用已安装依赖的解释器。自动化测试使用合成样例，客户端实测方法见[使用说明](使用说明.md)。提 Issue 时请提供最小复现，删除学号、姓名、真实论文和本地路径。联网查询与私密报告见 [SECURITY.md](SECURITY.md)。
+最后一条需要使用已安装依赖的解释器。自动化测试使用合成样例，客户端实测方法见[使用说明](使用说明.md)。提 Issue 时请提供最小复现，删除学号、姓名、真实论文和本地路径。贡献高校预设或代码见 [CONTRIBUTING.md](CONTRIBUTING.md)，版本变更见 [CHANGELOG.md](CHANGELOG.md)，联网查询与私密报告见 [SECURITY.md](SECURITY.md)。
 
 **English** · An Agent Skill and Python toolkit for Chinese academic writing. Build editable DOCX files, cross-check citations, and compare document formatting against course or university requirements.

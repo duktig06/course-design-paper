@@ -1,4 +1,4 @@
 interface:
-  display_name: "课设论文生成助手"
+  display_name: "课设与论文助手"
   short_description: "撰写、审校与修订中文论文和课设报告，支持 GB/T 7714 引文核验、Word 修订痕迹与版式打印检查"
   default_prompt: "使用 $course-design-paper 按我的文种、材料和要求完成本次任务，核对证据与引文，并说明待核验内容。"

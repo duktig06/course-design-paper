@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'course-design-paper'
 FILES = (
     'SKILL.md', 'README.md', '使用说明.md', '网页AI通用提示词.md', 'LICENSE', 'SECURITY.md',
+    'CONTRIBUTING.md', 'CHANGELOG.md',
     'agents/openai.yaml', 'examples/quickstart.md', 'examples/complete.json',
     'examples/验收报告.md', 'examples/preview.png', 'scripts/requirements.txt',
     'scripts/capture.cjs',
