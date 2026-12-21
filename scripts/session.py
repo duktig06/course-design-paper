@@ -255,7 +255,13 @@ def merge_workspace(work_dir, output_path, overwrite=False):
     def renumber(match, anchor_only):
         token = match.group()
         if token.startswith('[@'):
-            keys = [k.strip().lstrip('@') for k in re.split('[,，]', token[1:-1])]
+            # Support both [@key1, @key2] and inline page locators like [@key, p. 42] or [@key, 第12页]
+            raw_parts = [p.strip() for p in re.split(r'[;；,，]', token[1:-1]) if p.strip()]
+            keys = []
+            for p_idx, part in enumerate(raw_parts):
+                if p_idx > 0 and re.match(r'^(?:pp?\.?\s*\d|第\s*\d+\s*页|§)', part, re.I):
+                    continue
+                keys.append(part.lstrip('@').strip())
             old = None
         else:
             old = numbers(token, len(original))
@@ -385,6 +391,70 @@ def merge_workspace(work_dir, output_path, overwrite=False):
                 errors=list(dict.fromkeys(errors)), warnings=warnings)
 
 
+def check_chapter(work_dir, chapter_id):
+    """Token-saving single-chapter validation: checks formulas, citations vs bib_pool,
+    glossary/metrics consistency, and open_gaps without loading or merging other chapters."""
+    work_dir = Path(work_dir)
+    manifest = _load(work_dir / 'manifest.json')
+    pool = _load(work_dir / 'bib_pool.json')
+    target = next((c for c in manifest['chapters'] if c['id'] == chapter_id), None)
+    if not target:
+        raise ValueError(f'未找到第 {chapter_id} 章')
+    cpath = _chapter_path(work_dir, target)
+    cdata = _load(cpath)
+    errors, warnings = [], []
+
+    # 1. Strict formula check on this chapter alone
+    import native
+    fchk = native.validate_draft_formulas({'blocks': cdata.get('blocks', [])})
+    for ferr in fchk['errors']:
+        errors.append(f'公式语法错误[{ferr.get("location", "")}]: {ferr["message"]}')
+    for fwarn in fchk['warnings']:
+        warnings.append(f'公式过宽[{fwarn.get("location", "")}]: {fwarn["message"]}')
+
+    # 2. Validate [@key] citations exist in bib_pool
+    ch_text = '\n'.join(line for b in cdata.get('blocks', []) for line in iter_text(b))
+    used_keys = []
+    for m in re.finditer(r'\[@([^\]\n]+)\]', ch_text):
+        for p_idx, part in enumerate(re.split(r'[;；,，]', m.group(1))):
+            part = part.strip()
+            if not part or (p_idx > 0 and re.match(r'^(?:pp?\.?\s*\d|第\s*\d+\s*页|§)', part, re.I)):
+                continue
+            k = part.lstrip('@').strip()
+            if k not in pool:
+                errors.append(f'文献池缺少引文键 @{k}')
+            elif k not in used_keys:
+                used_keys.append(k)
+
+    # 3. Check glossary & metrics consistency for this chapter
+    _check_consistency(manifest, [(f'第{chapter_id}章', ch_text)], errors, warnings)
+    # Remove "not located" metric warnings for a single chapter (metrics may belong to another chapter)
+    warnings = [w for w in warnings if not w.startswith('未定位锁定指标')]
+
+    # 4. Check claims anchor presence inside this chapter
+    for idx, cl in enumerate(cdata.get('claims', []), 1):
+        ct = cl.get('text', '').strip()
+        if not ct or ct not in ch_text:
+            errors.append(f'第{chapter_id}章论点{idx}未在当前章节正文中定位到原句')
+        for ck in cl.get('cite_keys', []):
+            if ck not in pool:
+                errors.append(f'第{chapter_id}章论点{idx} cite_keys 引用了不存在的文献键 @{ck}')
+
+    if cdata.get('open_gaps'):
+        warnings.append(f'第{chapter_id}章仍有 {len(cdata["open_gaps"])} 项待补缺口')
+
+    return dict(
+        chapter_id=chapter_id,
+        title=cdata.get('title', ''),
+        status=target.get('status'),
+        passed=not errors,
+        formulas_checked=fchk['total_formulas'],
+        used_bib_keys=used_keys,
+        errors=list(dict.fromkeys(errors)),
+        warnings=list(dict.fromkeys(warnings)),
+    )
+
+
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description='Cross-session long-paper continuation manager.')
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -404,6 +474,10 @@ if __name__ == '__main__':
     p_lock.add_argument('chapter_id', type=int)
     p_lock.add_argument('--unlock', action='store_true')
 
+    p_chk = sub.add_parser('check-chapter', help='Token-saving single-chapter validation (formulas, citations, glossary, claims)')
+    p_chk.add_argument('workspace', type=Path)
+    p_chk.add_argument('chapter_id', type=int)
+
     p_merge = sub.add_parser('merge')
     p_merge.add_argument('workspace', type=Path)
     p_merge.add_argument('--output', type=Path, required=True)
@@ -416,6 +490,10 @@ if __name__ == '__main__':
         res = brief(a.workspace, a.compact)
     elif a.cmd == 'lock':
         res = lock_chapter(a.workspace, a.chapter_id, a.unlock)
+    elif a.cmd == 'check-chapter':
+        res = check_chapter(a.workspace, a.chapter_id)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        raise SystemExit(0 if res['passed'] else 1)
     else:
         res = merge_workspace(a.workspace, a.output, a.overwrite)
         print(json.dumps(res, ensure_ascii=False, indent=2))

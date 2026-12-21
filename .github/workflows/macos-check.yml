@@ -1,0 +1,37 @@
+name: macOS compatibility check
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: course-design-paper
+    env:
+      PYTHONUTF8: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: course-design-paper
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: course-design-paper/scripts/requirements.txt
+      - run: python -m pip install -r scripts/requirements.txt
+      - run: node --check scripts/capture.cjs
+      - run: python scripts/run.py setup --check
+      - run: python scripts/compat_harness.py --summary
+      - run: python scripts/selftest.py
+      - run: python scripts/eval_suite.py benchmark
+      - run: python tools/package_release.py
+      - run: python scripts/run.py build examples/complete.json --out ../ci-macos-complete

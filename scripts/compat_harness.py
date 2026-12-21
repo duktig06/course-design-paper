@@ -9,6 +9,21 @@ import shutil
 
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 
+PACKAGE_FILES = (
+    'SKILL.md', 'README.md', 'user-guide.md', 'web-ai-prompt.md', 'LICENSE', 'SECURITY.md',
+    'CONTRIBUTING.md', 'CHANGELOG.md',
+    'agents/openai.yaml', 'examples/quickstart.md', 'examples/complete.json',
+    'examples/compliance-report.md', 'examples/preview.png', 'examples/banner.jpg',
+    'examples/logo.svg', 'examples/demo.gif', 'scripts/requirements.txt', 'scripts/capture.cjs',
+    *(f'references/{name}.md' for name in
+      'citation evidence presets quality runtime teacher tools workbench writing'.split()),
+    *(f'scripts/{name}.py' for name in (
+        'audit biblib check_all citation_tokens cite compat_harness compliance_report diagram doctor '
+        'eval_suite evidence init_draft manuscript native presets preview quality report run '
+        'selftest session setup_env sources teacher template').split()),
+)
+
+
 SMOKE_SCENARIOS = [
     dict(id='outline_only', prompt='我只有想法，先帮我收窄题目并给三级大纲和缺失证据清单，不生成 Word。', expect_trigger=True, expect_files=['SKILL.md', 'references/writing.md']),
     dict(id='non_trigger_coding', prompt='帮我把这段 Python 快速排序改成非递归并修复边界越界 bug。', expect_trigger=False, expect_files=[]),
@@ -29,10 +44,11 @@ def _est_tokens(text):
 def validate_skill_package(root=SKILL_ROOT):
     root = Path(root)
     issues = []
+    warnings = []
 
     skill_md = root / 'SKILL.md'
     if not skill_md.is_file():
-        return dict(valid=False, issues=['缺少 SKILL.md'])
+        return dict(valid=False, issues=['缺少 SKILL.md'], warnings=[])
     text = skill_md.read_text('utf-8')
     m = re.match(r'^---\n(.*?)\n---\n', text, re.S)
     if not m:
@@ -42,8 +58,13 @@ def validate_skill_package(root=SKILL_ROOT):
         fm = m.group(1)
     name_m = re.search(r'^name:\s*(\S+)\s*$', fm, re.M)
     desc_m = re.search(r'^description:\s*(.+)$', fm, re.M)
-    if not name_m or name_m.group(1) != root.name:
-        issues.append('frontmatter name 与技能目录名不一致')
+    if not name_m:
+        issues.append('SKILL.md frontmatter 缺少 name 字段')
+    elif name_m.group(1) != root.name:
+        warnings.append(
+            f'当前技能目录名为 "{root.name}"，与 frontmatter name "{name_m.group(1)}" 不一致；'
+            f'部分 Agent 客户端按目录名匹配技能，建议重命名为 "{name_m.group(1)}"'
+        )
     if not desc_m or len(desc_m.group(1).strip()) < 20:
         issues.append('frontmatter description 过短或缺失')
     elif len(desc_m.group(1).strip()) > 300:
@@ -62,23 +83,21 @@ def validate_skill_package(root=SKILL_ROOT):
             if key not in ytxt:
                 issues.append('agents/openai.yaml 缺少 ' + key)
 
-    # Check all internal relative markdown links
-    md_files = [skill_md] + sorted((root / 'references').glob('*.md'))
-    md_files.extend(root / name for name in ('使用说明.md', 'README.md', 'SECURITY.md', '网页AI通用提示词.md')
-                    if (root / name).is_file())
-    for script in ('audit check_all citation_tokens cite compat_harness compliance_report diagram '
-                   'doctor eval_suite evidence init_draft manuscript native presets preview quality '
-                   'report run selftest session setup_env sources teacher template').split():
-        if not (root / 'scripts' / (script + '.py')).is_file():
-            issues.append('缺少脚本 ' + script + '.py')
-    for required in ('scripts/requirements.txt', 'scripts/capture.cjs', 'LICENSE'):
-        if not (root / required).is_file():
-            issues.append('缺少 ' + required)
-    for mf in md_files:
-        for target in re.findall(r'\[[^\]]+\]\(([^)]+)\)', mf.read_text('utf-8')):
+    # Validate exactly the same files that will be distributed.
+    for rel in PACKAGE_FILES:
+        mf = root / rel
+        if not mf.is_file():
+            issues.append('缺少 ' + rel)
+            continue
+        if mf.suffix != '.md':
+            continue
+        body = mf.read_text('utf-8')
+        targets = re.findall(r'\[[^\]]+\]\(([^)]+)\)', body)
+        targets.extend(re.findall(r'<(?:img|a)\s[^>]*?(?:src|href)="([^"]+)"', body))
+        for target in targets:
             if target.startswith(('http://', 'https://', '#')):
                 continue
-            if not (mf.parent / target).resolve().exists():
+            if not (mf.parent / target.split('#', 1)[0]).resolve().exists():
                 issues.append(f'{mf.name} 存在失效链接: {target}')
 
     # Measure progressive-disclosure token budget per scenario
@@ -110,6 +129,7 @@ def validate_skill_package(root=SKILL_ROOT):
         route_budgets=route_budgets,
         detected_host_clis=detected_hosts,
         issues=issues,
+        warnings=warnings,
     )
 
 

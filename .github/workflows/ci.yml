@@ -14,8 +14,6 @@ jobs:
         include:
           - os: ubuntu-latest
             python: "3.10"
-          - os: macos-latest
-            python: "3.12"
           - os: windows-latest
             python: "3.12"
     runs-on: ${{ matrix.os }}
@@ -44,8 +42,20 @@ jobs:
       - run: python scripts/selftest.py
       - run: python scripts/eval_suite.py benchmark
       - run: python tools/package_release.py
-      - if: runner.os == 'Linux'
+      - name: End-to-end Tier 2 build smoke check (Windows without LibreOffice)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          python scripts/run.py build examples/complete.json --out ../ci-t2-complete
+          python scripts/run.py init --from-md examples/quickstart.md --type 实验报告 --output ../ci-t2-qs.json
+          if python scripts/run.py build ../ci-t2-qs.json --out ../ci-t2-draft; then
+            echo "Expected quickstart.md draft build to fail-closed"
+            exit 1
+          fi
+      - name: End-to-end Tier 3 render & build check (Linux with LibreOffice)
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libreoffice-writer fonts-noto-cjk
           python tools/smoke_render.py
+          python scripts/run.py build examples/complete.json --out ../ci-t3-complete

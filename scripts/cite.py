@@ -1,12 +1,17 @@
 """Bidirectional citation reconciliation (numeric & author-year), GB/T 7714-2015/2025 checks,
 and BibTeX/RIS/CSL-JSON/EndNote(.enw)/CNKI-RefWorks reference importer. Offline and read-only."""
+from __future__ import annotations
+
 import argparse
 import json
 import re
 import zipfile
 from pathlib import Path
+from typing import Any
+
 from citation_tokens import NUMERIC, numbers, iter_text
 
+AUDIT_STANDARDS = ('gbt2015', 'gbt2025', 'apa7', 'ieee')
 DOC_TYPES = {
     'M', 'C', 'N', 'J', 'D', 'R', 'S', 'P', 'DB', 'CP', 'EB', 'A', 'G', 'Z', 'CM', 'DS', 'MP',
     'M/OL', 'C/OL', 'N/OL', 'J/OL', 'D/OL', 'R/OL', 'S/OL', 'P/OL', 'DB/OL', 'CP/OL', 'EB/OL',
@@ -21,26 +26,32 @@ STOP_HEAD_RE = re.compile(
 MAX_ARCHIVE_BYTES = 250_000_000
 
 
-def _norm_key(s):
+def _norm_key(s: str) -> str:
+    """Normalize text for case- and punctuation-insensitive duplicate detection."""
     return re.sub(r'[\W_]+', '', s.casefold())
 
 
-def _is_cjk(s):
+def _is_cjk(s: str) -> bool:
+    """Return ``True`` if ``s`` contains at least one CJK Unified Ideograph."""
     return bool(re.search(r'[\u4e00-\u9fff]', s))
 
 
-def _is_toc_style(style_name):
+def _is_toc_style(style_name: str) -> bool:
+    """Return ``True`` if a Word style name corresponds to a TOC paragraph style."""
     compact = re.sub(r'\s+', '', style_name or '').lower()
     return compact.startswith('toc') or compact.startswith('目录')
 
 
-def _load_lines(path):
+def _load_lines(path: Path, draft: dict[str, Any] | None = None) -> tuple[list[str], list[str]]:
+    """Extract ``(body_lines, raw_reference_lines)`` from ``.docx``, ``.md``/``.txt``, or ``.json``."""
     ext = path.suffix.lower()
     if ext == '.json':
-        d = json.loads(path.read_text('utf-8-sig'))
+        d = draft if draft is not None else json.loads(path.read_text('utf-8-sig'))
         body = [line for block in d.get('blocks', []) for line in iter_text(block)]
         body.extend(str(fn) for fn in d.get('footnotes', []) if str(fn).strip())
-        refs = [f'[{i}] {r}' for i, r in enumerate(d.get('references', []), 1)]
+        refs = d.get('references', [])
+        if d.get('citation_style') != 'author-year':
+            refs = [f'[{i}] {r}' for i, r in enumerate(refs, 1)]
         return body, refs
 
     if ext == '.docx':
@@ -158,7 +169,8 @@ def _load_lines(path):
     return body, refs
 
 
-def _extract_numeric_citations(lines):
+def _extract_numeric_citations(lines: list[str]) -> list[int]:
+    """Return numeric citation IDs in order of first appearance across ``lines``."""
     order = []
     seen = set()
     for line in lines:
@@ -171,24 +183,29 @@ def _extract_numeric_citations(lines):
     return order
 
 
-def _author_key(raw):
+def _author_key(raw: str) -> str:
+    """Extract normalized first-author surname/key for author-year citation matching."""
     raw = raw.strip().strip('[]()（）')
     raw = re.sub(r'\s*(?:等|et\s+al\.?)$', '', raw, flags=re.I).strip()
     if _is_cjk(raw):
-        first = re.split(r'[、，,&\s]+', raw)[0]
+        first = re.split(r'[、，,&\s]+|(?<=[\u4e00-\u9fff]{2})[和与](?=[\u4e00-\u9fff]{2})', raw)[0]
         return first
     first = re.split(r'[,&]|\band\b', raw, flags=re.I)[0].strip()
     parts = first.split()
     if not parts:
         return ''
-    return (parts[0] if len(parts) == 1 else parts[-1] if len(parts[-1]) > 2 else parts[0]).casefold()
+    # GB/T renders 'VAN DER BERG K' while the inline citation uses 'van der Berg'.
+    while len(parts) > 1 and re.fullmatch(r'[A-Z]{1,2}\.?', parts[-1]):
+        parts.pop()
+    return parts[-1].casefold()
 
 
-def _extract_author_year_citations(lines):
+def _extract_author_year_citations(lines: list[str]) -> list[dict[str, str]]:
+    """Extract unique parenthetical and narrative author-year citations from ``lines``."""
     cites = []
     seen = set()
     paren_re = re.compile(r'[（(]([^()（）]{2,160})[）)]')
-    surname = r"(?:(?:van|von|de|del|della|la|le|da|di)\s+)*[A-Z][A-Za-z\-\']+"
+    surname = r"(?:(?:van|von|de|der|den|del|della|la|le|da|di)\s+)*[A-Z][A-Za-z\-\']+"
     en_auth = rf'{surname}(?:\s+(?:&|and)\s+{surname}|\s+et\s+al\.?)?'
     zh_auth = r'[\u4e00-\u9fff]{2,4}(?:等|[、和与][\u4e00-\u9fff]{2,4})?'
     item_re = re.compile(
@@ -217,7 +234,8 @@ def _extract_author_year_citations(lines):
     return cites
 
 
-def _parse_ref_entry(raw, idx):
+def _parse_ref_entry(raw: str, idx: int) -> dict[str, Any]:
+    """Parse one raw reference line into index, text, first-author key, and publication year."""
     m = re.match(r'^\[(\d+)\]\s*(.+)$', raw.strip())
     if m:
         num, text = int(m.group(1)), m.group(2).strip()
@@ -229,7 +247,7 @@ def _parse_ref_entry(raw, idx):
     publication = re.split(r'https?://|(?:doi:\s*)?10\.\d{4,9}/', publication, flags=re.I)[0]
     year_m = re.search(r'(?<!\d)((?:19|20)\d{2}[a-z]?)(?!\d)', publication)
     if not year_m:
-        year_m = re.search(r'[.。]\s*((?:19|20)\d{2}[a-z]?)\s*[.。]',text)
+        year_m = re.search(r'[,，.。]\s*((?:19|20)\d{2}[a-z]?)\s*[.。]',text)
     return dict(
         index=num,
         raw=raw.strip(),
@@ -239,7 +257,7 @@ def _parse_ref_entry(raw, idx):
     )
 
 
-def check_gbt7714(ref_text, standard='gbt2015'):
+def check_gbt7714(ref_text: str, standard: str = 'gbt2015') -> tuple[list[str], list[str]]:
     """Check one reference string (without leading [n]) against GB/T 7714-2015 or 2025."""
     issues = []
     warnings = []
@@ -275,8 +293,14 @@ def check_gbt7714(ref_text, standard='gbt2015'):
     return issues, warnings
 
 
-def audit_file(path, style='auto', standard='gbt2015'):
-    body_lines, raw_refs = _load_lines(path)
+def audit_file(path: Path, style: str = 'auto', standard: str | None = None) -> dict[str, Any]:
+    """Run offline bidirectional citation reconciliation and GB/T 7714 checks on ``path``."""
+    draft = json.loads(path.read_text('utf-8-sig')) if path.suffix.lower() == '.json' else None
+    if draft and standard is None:
+        standard = draft.get('citation_format')
+    if standard is None or standard == 'gbt-ay':
+        standard = 'gbt2015'
+    body_lines, raw_refs = _load_lines(path, draft)
     entries = [_parse_ref_entry(r, i) for i, r in enumerate(raw_refs, 1)]
     numeric_error = None
     try:
@@ -303,6 +327,11 @@ def audit_file(path, style='auto', standard='gbt2015'):
     duplicates = []
     format_issues = []
 
+    check_gbt = standard in ('gbt2015', 'gbt2025')
+    if standard not in AUDIT_STANDARDS:
+        errors.append(f'暂不支持自动核对 {standard}，请人工复核引文与文献表')
+    elif not check_gbt:
+        warnings.append(f'{standard} 仅核对引文与题录的对应关系，请人工复核著录格式')
     seen_norm = {}
     for e in entries:
         nk = _norm_key(e['text'])
@@ -311,6 +340,8 @@ def audit_file(path, style='auto', standard='gbt2015'):
             errors.append(f'参考文献第 {e["index"]} 条与第 {seen_norm[nk]} 条重复')
         else:
             seen_norm[nk] = e['index']
+        if not check_gbt:
+            continue
         fi, fw = check_gbt7714(e['text'], standard)
         if fi or fw:
             format_issues.append(dict(index=e['index'], errors=fi, warnings=fw, preview=e['text'][:80]))
@@ -356,6 +387,21 @@ def audit_file(path, style='auto', standard='gbt2015'):
                 uncited_references.append(e['index'])
                 warnings.append(f'参考文献第 {e["index"]} 条可能未在正文引用（请人工复核译名/多作者变体）')
 
+    # Detect potential different versions (e.g. preprint vs published, edition variants) of the same work
+    version_warnings = []
+    if len(entries) >= 2:
+        try:
+            import biblib
+            parsed_recs = [biblib.parse_reference_to_record(e['text'], e['index']) for e in entries]
+            clusters = biblib.detect_versions(parsed_recs)
+            for cl in clusters:
+                keys_lbl = ', '.join(m['cite_key'] for m in cl['members'])
+                if any(r != 'duplicate_doi' for r in cl['reasons']):
+                    version_warnings.append(cl)
+                    warnings.append(f'疑似同一文献不同版本({", ".join(cl["reasons"])}): {keys_lbl}，{cl["recommendation"]}')
+        except (ValueError, TypeError, KeyError, IndexError) as exc:
+            warnings.append(f'文献版本识别未完成，请人工核对：{exc}')
+
     return dict(
         file=str(path),
         style=style,
@@ -366,6 +412,7 @@ def audit_file(path, style='auto', standard='gbt2015'):
         uncited_references=uncited_references,
         order_violations=order_violations,
         duplicate_references=duplicates,
+        version_warnings=version_warnings,
         format_issues=format_issues,
         errors=errors,
         warnings=warnings,
@@ -472,6 +519,7 @@ def _parse_bibtex(text):
         if not m:
             break
         etype = m.group(1).lower()
+        cite_key = m.group(2).strip()
         start = pos + m.end()
         depth = 1
         i = start
@@ -520,7 +568,19 @@ def _parse_bibtex(text):
                 fi = vi + (jm.end() if jm else 1)
             fields[key] = _decode_bibtex_val(val)
         authors = [a.strip() for a in re.split(r'\s+and\s+', fields.get('author', '')) if a.strip()]
+        raw_file = fields.get('file', '').strip()
+        pdf_path = ''
+        if raw_file:
+            # Handle Zotero/JabRef format like ":path/to/paper.pdf:PDF" or plain path
+            for seg in raw_file.split(';'):
+                parts_f = seg.split(':')
+                cand = parts_f[1].strip() if len(parts_f) >= 2 and parts_f[1].strip() else seg.strip()
+                if cand:
+                    pdf_path = cand
+                    break
+        tags = [t.strip() for t in re.split(r'[,;，；]', fields.get('keywords', '')) if t.strip()]
         records.append(dict(
+            cite_key=cite_key,
             type=bib_type_map.get(etype, 'Z'),
             authors=authors,
             title=fields.get('title', ''),
@@ -533,6 +593,12 @@ def _parse_bibtex(text):
             place=fields.get('address', ''),
             doi=_clean_doi(fields.get('doi', '')),
             url=fields.get('url', ''),
+            arxiv=fields.get('eprint', '') or fields.get('arxiv', ''),
+            edition=fields.get('edition', ''),
+            isbn=fields.get('isbn', ''),
+            tags=tags,
+            notes=fields.get('note', ''),
+            pdf={'path': pdf_path} if pdf_path else None,
         ))
     return records
 
@@ -738,16 +804,21 @@ def _extract_title_from_ref(ref_text):
     return parts[1].strip() if len(parts) > 1 else cleaned[:80]
 
 
-def _title_similarity(a, b):
-    na, nb = _norm_key(a), _norm_key(b)
-    if not na or not nb:
-        return 0.0
-    if na == nb:
-        return 1.0
-    # Character bigram Jaccard similarity (works for both CJK and Latin titles)
-    ga = {na[i:i + 2] for i in range(max(1, len(na) - 1))}
-    gb = {nb[i:i + 2] for i in range(max(1, len(nb) - 1))}
-    return len(ga & gb) / max(1, len(ga | gb))
+def title_bigrams(title: str) -> set[str]:
+    text = _norm_key(title)
+    if len(text) < 2:
+        return {text} if text else set()
+    return {text[i:i + 2] for i in range(len(text) - 1)}
+
+
+def title_similarity(a: set[str], b: set[str]) -> float:
+    # Character bigram Jaccard similarity for CJK and Latin titles.
+    overlap = len(a & b)
+    return overlap / (len(a) + len(b) - overlap) if overlap else 0.0
+
+
+def _title_similarity(a: str, b: str) -> float:
+    return title_similarity(title_bigrams(a), title_bigrams(b))
 
 
 def _metadata_result(index, parsed, title, provider, record, requested_doi=''):
@@ -786,7 +857,8 @@ def _metadata_result(index, parsed, title, provider, record, requested_doi=''):
                 matched_year=year, first_author=author, fields=fields, similarity=round(score,3), issues=issues)
 
 
-def verify_online_entry(entry_text, idx=1, timeout=12):
+def verify_online_entry(entry_text: str, idx: int = 1, timeout: int = 12) -> dict[str, Any]:
+    """Verify a single bibliography entry online via Crossref (DOI) or OpenAlex (title)."""
     from urllib.error import HTTPError
     from urllib.parse import quote
     from urllib.request import Request, urlopen
@@ -801,7 +873,7 @@ def verify_online_entry(entry_text, idx=1, timeout=12):
     url = ('https://api.crossref.org/works/'+quote(doi,safe='') if doi else
            'https://api.openalex.org/works?search='+quote(title,safe='')+'&per-page=3')
     try:
-        with urlopen(Request(url, headers={'User-Agent':'course-design-paper/1.0.0'}), timeout=timeout) as resp:
+        with urlopen(Request(url, headers={'User-Agent':'course-design-paper/1.1.0'}), timeout=timeout) as resp:
             payload = json.load(resp)
         if doi:
             msg = payload['message']
@@ -842,7 +914,8 @@ def verify_online_entry(entry_text, idx=1, timeout=12):
         return dict(index=idx, status='lookup_unavailable', source=provider, issues=[str(exc)])
 
 
-def verify_online_file(path, timeout=12):
+def verify_online_file(path: Path, timeout: int = 12) -> dict[str, Any]:
+    """Run explicit opt-in online metadata verification for every reference in ``path``."""
     _, raw_refs = _load_lines(path)
     results = [verify_online_entry(r, i, timeout=timeout) for i, r in enumerate(raw_refs, 1)]
     counts = {}
@@ -861,7 +934,8 @@ def verify_online_file(path, timeout=12):
     )
 
 
-def import_refs(path, fmt='auto', standard='gbt2015'):
+def read_records(path: Path, fmt: str = 'auto') -> tuple[str, list[dict[str, Any]]]:
+    """Read reference records without formatting them or touching a library."""
     text = path.read_text('utf-8-sig')
     if fmt == 'auto':
         ext = path.suffix.lower()
@@ -884,17 +958,27 @@ def import_refs(path, fmt='auto', standard='gbt2015'):
     parsers = {'bib': _parse_bibtex, 'ris': _parse_ris, 'csl': _parse_csl, 'enw': _parse_enw, 'refworks': _parse_refworks}
     if fmt not in parsers:
         raise ValueError('不支持的文献导入格式: ' + str(fmt))
-    records = parsers[fmt](text)
+    return fmt, parsers[fmt](text)
+
+
+def import_refs(path: Path, fmt: str = 'auto', standard: str = 'gbt2015') -> dict[str, Any]:
+    """Import ``.bib``/``.ris``/``.enw``/RefWorks/CSL-JSON records into formatted references, bib_records, and pending sources."""
+    fmt, records = read_records(path, fmt)
     references = []
     sources = []
+    use_biblib = standard not in ('gbt2015', 'gbt2025')
+    if use_biblib:
+        import biblib
     for rec in records:
-        ref_str = _to_gbt7714(rec, standard)
+        ref_str = biblib.format_reference(rec, style=standard) if use_biblib else _to_gbt7714(rec, standard)
         references.append(ref_str)
         src = dict(title=rec.get('title', ''), locator='', claim='', checked='pending')
         if rec.get('doi'):
             src['doi'] = rec['doi']
         if rec.get('url'):
             src['url'] = rec['url']
+        elif isinstance(rec.get('pdf'), dict) and rec['pdf'].get('path'):
+            src['local'] = rec['pdf']['path']
         else:
             src['local'] = ''
         sources.append(src)
@@ -902,25 +986,32 @@ def import_refs(path, fmt='auto', standard='gbt2015'):
         source_file=str(path),
         format=fmt,
         standard=standard,
+        citation_format=standard,
+        citation_style='author-year' if standard in ('gbt-ay', 'apa7', 'mla9') else 'numeric',
         count=len(references),
         references=references,
+        bib_records=records,
         sources=sources,
         note='导入记录默认 checked=pending，须核读原文并补齐 locator 与 claim 后方可定稿',
     )
 
 
 if __name__ == '__main__':
+    import biblib
+
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest='cmd', required=True)
     au = sub.add_parser('audit', help='Bidirectional citation & GB/T 7714 audit on .docx/.md/.json')
     au.add_argument('file', type=Path)
     au.add_argument('--style', choices=['auto', 'numeric', 'author-year'], default='auto')
-    au.add_argument('--standard', choices=['gbt2015', 'gbt2025'], default='gbt2015')
+    au.add_argument('--standard', choices=AUDIT_STANDARDS)
 
-    im = sub.add_parser('import', help='Convert .bib/.ris/.enw/RefWorks/CSL-JSON into GB/T 7714 references + pending sources')
+    im = sub.add_parser('import', help='Convert .bib/.ris/.enw/RefWorks/CSL-JSON into formatted references + pending sources')
     im.add_argument('file', type=Path)
     im.add_argument('--format', choices=['auto', 'bib', 'ris', 'csl', 'enw', 'refworks'], default='auto')
-    im.add_argument('--standard', choices=['gbt2015', 'gbt2025'], default='gbt2015')
+    im.add_argument('--standard', choices=biblib.STYLE_CHOICES, default='gbt2015')
+
+    biblib.add_shared_commands(sub)
 
     vo = sub.add_parser('verify-online', help='Explicit opt-in online authenticity & metadata check via Crossref/OpenAlex')
     vo.add_argument('file', type=Path)
@@ -935,6 +1026,7 @@ if __name__ == '__main__':
         res = verify_online_file(a.file, timeout=a.timeout)
         print(json.dumps(res, ensure_ascii=False, indent=2))
         raise SystemExit(1 if res['blocking_count'] else 0 if res['all_verified'] else 2)
+    elif a.cmd == 'import':
+        print(json.dumps(import_refs(a.file, a.format, a.standard), ensure_ascii=False, indent=2))
     else:
-        res = import_refs(a.file, a.format, a.standard)
-        print(json.dumps(res, ensure_ascii=False, indent=2))
+        raise SystemExit(biblib.run_shared_command(a, cite_cli=True))

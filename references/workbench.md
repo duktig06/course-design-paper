@@ -55,12 +55,13 @@
 ```sh
 python scripts/session.py init "论文工作区" --draft "原稿.json"
 python scripts/session.py brief "论文工作区" --compact
+python scripts/session.py check-chapter "论文工作区" 1
 python scripts/session.py lock "论文工作区" 1
 python scripts/session.py merge "论文工作区" --output "合并稿.json"
 ```
 
-- 先查简报，再按需打开目标章和 manifest.json 中的 glossary、metrics。省略 --compact 可看全部章节与文献键。核实章节后再锁定，修改已锁章节前用 `lock "论文工作区" 1 --unlock` 解锁。锁只覆盖章节文件，文献池与总配置另查。
-- 旧编号通过 numbered_keys 对应 bib_pool.json，勿手动重排这个映射。新条目用 [@key] 或 [@a,@b]，论点用 cite_keys。调整章序只移动 manifest.json 的 chapters 条目，保留原 id 和 file。合并后检查标题、图表交叉引用、正文引文、论点与书目。代码块保留原文。
+- 先查简报，再按需打开目标章和 manifest.json 中的 glossary、metrics。单章写完后先运行 `session.py check-chapter "论文工作区" <章号>`，无需读入全稿即可校验本章公式语法、文献键、锁定术语/指标与论点锚点（大幅节省上下文 token）。核实章节后再锁定，修改已锁章节前用 `lock "论文工作区" 1 --unlock` 解锁。
+- 旧编号通过 numbered_keys 对应 bib_pool.json，勿手动重排这个映射。新条目用 `[@key]`、`[@a,@b]` 或带页码定位 `[@key, p. 42]`/`[@key, 第12页]`，论点用 `cite_keys`。调整章序只移动 manifest.json 的 chapters 条目，保留原 id 和 file。合并后检查标题、图表交叉引用、正文引文、论点与书目。代码块保留原文。
 - metrics 例如 `{"样本量":80,"响应时间":"29ms"}`。按明确标签比对，分别标明子样本、实验组和基线。不同统计口径、隐含指代与换算须人工核对。open_gaps 非空阻止 complete 合并。
 - 合并稿放在原稿所在目录以复用相对路径。默认新建，确需替换上次输出才用 --overwrite。引用原文和图片须在合并稿目录内。导入及合并不会复制这些文件。
 
@@ -92,5 +93,5 @@ python scripts/manuscript.py "稿件.docx" --terms terms.json
 
 - **自动编号与交叉引用**：新稿题注、公式和文献用 SEQ、书签、REF 域。图表 `lead` 须含 `{ref}`，正文与表格单元格均可用 `{fig:1}`、`{tab:1}`、`{eq:1}` 及 `[1]`、`[1, 3]`、`[1-3]` 引用；脚注用 `{fn:1}` 或图表 `footnote` 整数（顶层 `footnotes` 数组从 1 编号不重复）。
 - **安全行内格式与列表块**：正文、题注、图表注释、分析与表格单元格均支持 `{sup:2}`（上标）、`{sub:i}`（下标）、`{it:p}`（斜体，如 *p* 值、拉丁学名或 *et al.*）及行内原生 OMML 公式 `{math:\alpha+\beta_i}`；有序/无序列表可用 `{"list":["要点一","要点二"],"ordered":true}`；代码块可选加 `"caption":"代码1 ..."`；表格可选加 `"align":["left","right","center"]` 控制各列对齐。
-- **将部分 LaTeX 语法转为原生 OMML 公式**：推荐直接写 `{"latex": "\\hat{y} = \\frac{1}{n}\\sum_{i=1}^{n} x_i"}`（支持分式、根式、上下标、求和/积分、矩阵 `bmatrix`/`pmatrix`/`cases`、自适应括号 `\left...\right`、顶标 `\hat`/`\bar`/`\vec`、希腊字母与常见算符，无需 Pandoc 即可生成 Word 原生可编辑 OMML 公式）。同时完整兼容结构化 `{"math": ...}`（10 种节点 `f`/`sSub`/`sSup`/`sSubSup`/`rad`/`nary`/`d`/`acc`/`m`/`sty`）与旧 `equation` 语法。
+- **严格 LaTeX 公式编译、多行/分段/特殊字体与源码无损保留**：推荐直接写 `{"latex": "..."}`（支持多行对齐 `aligned`/`align*`/`gather`/`split`、分段函数 `cases`/`dcases`/`rcases`、数学集合与特殊字体 `\mathbb`/`\mathcal`/`\mathfrak`/`\mathscr`/`\mathsf`/`\mathtt`/`\boldsymbol`、分式/二项式 `\binom`/根式/求和积分/矩阵/自适应括号 `\left...\right` 与顶标）。内置**严格语法检查**（未知命令检测与拼写建议、花括号/`\left...\right`/环境/括号匹配、缺参、重上下标）与**过宽公式预警**；任一公式转换失败均 **Fail-Closed 阻止定稿**。所有公式原始 LaTeX/AST 源码自动无损保留在 `.docx` 的 `customXml/cdp_formulas.xml` 中，可随时用 `run.py formula check <draft.json|paper.md>` 预检或 `run.py formula extract <report.docx>` 还原原始源码。同时完整兼容结构化 `{"math": ...}` 与旧 `equation` 语法。
 - **架构图与学术图表**：`python scripts/diagram.py 图.json 新目录 [可选中文字体路径]` 支持两种模式：① 传入 `layers` + `edges`（支持跨层向下连线与可选第三项连线标签 `["ui","svc","REST"]`）同步产出可编辑 `diagram.drawio` 与 300-DPI `diagram.png`；② 传入 `"chart": "bar"|"grouped_bar"|"line"` + `categories` + `series` + `title`/`xlabel`/`ylabel` 生成黑白打印可辨的 300-DPI 学术对比图 `chart.png`（自动探测中文字体，零额外依赖）。复杂回路、时序或 E-R 图仍可用 Mermaid、PlantUML 或 draw.io 绘制。

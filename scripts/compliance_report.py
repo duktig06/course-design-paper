@@ -41,8 +41,9 @@ def _compare_style_dict(actual, expected):
     mismatches = []
     if not actual:
         return ['未检测到对应段落样本']
-    if expected.get('cn') and actual.get('cn') and actual['cn'] != expected['cn']:
-        mismatches.append(f"中文字体={actual['cn']}(应为{expected['cn']})")
+    for field, label in (('cn', '中文字体'), ('latin', '西文字体'), ('align', '对齐方式')):
+        if expected.get(field) and actual.get(field) and actual[field] != expected[field]:
+            mismatches.append(f"{label}={actual[field]}(应为{expected[field]})")
     if expected.get('pt') and actual.get('pt') and abs(actual['pt'] - expected['pt']) > 0.25:
         mismatches.append(f"字号={actual['pt']}pt(应为{expected['pt']}pt)")
     if 'bold' in expected and 'bold' in actual and bool(actual['bold']) != bool(expected['bold']):
@@ -51,8 +52,10 @@ def _compare_style_dict(actual, expected):
         if 'exact' not in actual or abs(actual['exact'] - expected['exact']) > 0.5:
             got = f"固定{actual['exact']}磅" if 'exact' in actual else (f"{actual['multiple']}倍" if 'multiple' in actual else '未显式设置')
             mismatches.append(f"行距={got}(应为固定{expected['exact']}磅)")
-    elif 'multiple' in expected and 'multiple' in actual:
-        if abs(actual['multiple'] - expected['multiple']) > 0.05:
+    elif 'multiple' in expected:
+        if 'exact' in actual:
+            mismatches.append(f"行距=固定{actual['exact']}磅(应为{expected['multiple']}倍)")
+        elif 'multiple' in actual and abs(actual['multiple'] - expected['multiple']) > 0.05:
             mismatches.append(f"行距={actual['multiple']}倍(应为{expected['multiple']}倍)")
     if expected.get('indent', 0) > 0:
         if actual.get('indent') is None or abs(actual['indent'] - expected['indent']) > 2.0:
@@ -60,8 +63,8 @@ def _compare_style_dict(actual, expected):
     return mismatches
 
 
-def _load_rules_bundle(draft_path=None, preset_id=None, rules_path=None):
-    draft_data = json.loads(draft_path.read_text('utf-8-sig')) if draft_path else None
+def _load_rules_bundle(draft_data, preset_id, rules_path):
+    """Use a named preset or the draft as baseline, then apply explicit comparison rules."""
     rules = {}
     spec_meta = {}
     user_assets = []
@@ -73,6 +76,20 @@ def _load_rules_bundle(draft_path=None, preset_id=None, rules_path=None):
         spec_meta = dict(preset=p['id'], school=p['school'], paper_type=p['paper_type'], spec_version=p['spec_version'])
         user_assets = list(p.get('user_assets', []))
         source_label = p['name']
+
+    elif draft_data and draft_data.get('profile') == 'teacher':
+        rules = teacher.resolve(draft_data)
+        sm = draft_data.get('teacher', {}).get('spec_meta') or {}
+        if sm:
+            spec_meta.update(sm)
+            if sm.get('user_assets'):
+                user_assets = list(sm['user_assets'])
+            if sm.get('school') or sm.get('paper_type'):
+                source_label = f"{sm.get('school', '')}{sm.get('cohort', '')}{sm.get('paper_type', '')}".strip() or source_label
+    elif draft_data:
+        for k in ('toc', 'toc_depth', 'show_total', 'margins'):
+            if k in draft_data:
+                rules[k] = draft_data[k]
 
     if rules_path:
         raw_r = json.loads(rules_path.read_text('utf-8-sig'))
@@ -89,34 +106,28 @@ def _load_rules_bundle(draft_path=None, preset_id=None, rules_path=None):
             r_list = [{'source': rules_path.name, 'set': raw_r}]
             source_label = rules_path.name
         extra = teacher.resolve({'profile': 'teacher', 'teacher': {'rules': r_list, 'criteria': [{'source': source_label, 'item': '规则校验', 'status': 'pending'}]}})
-        rules.update(extra)
+        rules = teacher.merge_rules(rules, extra)
 
-    if draft_data and draft_data.get('profile') == 'teacher':
-        d_rules = teacher.resolve(draft_data)
-        rules.update(d_rules)
-        sm = draft_data.get('teacher', {}).get('spec_meta') or {}
-        if sm:
-            spec_meta.update(sm)
-            if sm.get('user_assets'):
-                user_assets = list(sm['user_assets'])
-            if sm.get('school') or sm.get('paper_type'):
-                source_label = f"{sm.get('school', '')}{sm.get('cohort', '')}{sm.get('paper_type', '')}".strip() or source_label
-    elif draft_data:
-        for k in ('toc', 'toc_depth', 'show_total', 'margins'):
-            if k in draft_data:
-                rules[k] = draft_data[k]
-
-    return draft_data, rules, spec_meta, user_assets, source_label
+    return rules, spec_meta, user_assets, source_label
 
 
 def build_compliance_report(docx_path, draft_path=None, preset_id=None, rules_path=None, layout_path=None):
     docx_path = Path(docx_path)
-    draft_data, rules, spec_meta, user_assets, source_label = _load_rules_bundle(draft_path, preset_id, rules_path)
+    draft_data = json.loads(draft_path.read_text('utf-8-sig')) if draft_path else None
     layout = json.loads(layout_path.read_text('utf-8-sig')) if layout_path else None
+    ooxml_issues = validate_ooxml(docx_path)
+    audit_res = None
+    if draft_data:
+        from audit import check
+        audit_res = check(docx_path, draft_data, layout, base_dir=draft_path.resolve().parent)
+    return compose_report(docx_path, draft_data, preset_id, rules_path, layout, audit_res, ooxml_issues)
 
+
+def compose_report(docx_path, draft_data, preset_id, rules_path, layout, audit_res, ooxml_issues):
+    """Use the same input snapshot and checks for JSON and Markdown output."""
+    rules, spec_meta, user_assets, source_label = _load_rules_bundle(draft_data, preset_id, rules_path)
     doc = Document(docx_path)
     extracted = extract_rules(docx_path)
-    ooxml_issues = validate_ooxml(docx_path)
     secs = extracted['sections_summary']
     styles_meta = extracted['extracted_styles']
     styles_actual = {k: v['style'] for k, v in styles_meta.items()}
@@ -292,10 +303,7 @@ def build_compliance_report(docx_path, draft_path=None, preset_id=None, rules_pa
             add('footnote_fmt', '图表与公式', '脚注圈码格式', '按页圈码', '正文暂无脚注', 'N/A')
 
     # 12. Audit integration (when draft is provided)
-    audit_res = None
     if draft_data:
-        from audit import check as run_audit
-        audit_res = run_audit(docx_path, draft_data, layout, base_dir=draft_path.resolve().parent if draft_path else None)
         body_u = (audit_res.get('body') or {}).get('units', 0)
         if 'words' in rules:
             lo, hi = rules['words']

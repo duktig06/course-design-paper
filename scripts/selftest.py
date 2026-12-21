@@ -1175,7 +1175,7 @@ class PaperTests(unittest.TestCase):
         self.assertEqual(''.join(p.text for p in last_sec.header.paragraphs).strip(), '')
         self.assertEqual(''.join(p.text for p in last_sec.footer.paragraphs).strip(), '')
 
-        # 2) Universal run.py build pipeline with BOTH --keep-front and --keep-back (--draft-only produces draft status)
+        # 2) Universal run.py build pipeline with BOTH --keep-front and --keep-back (--draft-only on complete stage succeeds in Tier 2)
         out_dir = self.root / 'run_out'
         run_py = Path(__file__).resolve().parent / 'run.py'
         proc = subprocess.run(
@@ -1184,16 +1184,85 @@ class PaperTests(unittest.TestCase):
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', timeout=120,
         )
         res = json.loads(proc.stdout)
+        self.assertEqual(proc.returncode, 0, res)
+        self.assertTrue(res['ok'], res)
         self.assertTrue(res['merged_ooxml_ok'], res)
         self.assertEqual(len(res['merge_notes']), 2)
-        self.assertEqual(res['blocking_errors'], ['文档标记为草稿，须补证并重新生成，不能直接改配置定稿'])
+        self.assertEqual(res['blocking_errors'], [])
+        self.assertTrue(any('Tier 2' in w for w in res['warnings']), res['warnings'])
         self.assertTrue(Path(res['output_docx']).is_file())
         self.assertTrue(Path(res['compliance_report_md']).is_file())
+        self.assertEqual(Document(res['built_docx']).core_properties.content_status, 'DraftNoPagination')
         mdoc = Document(res['output_docx'])
         mtxt = '\n'.join(p.text for p in mdoc.paragraphs)
         self.assertIn('测试大学学年论文', mtxt)
         self.assertIn('测试正文内容引自文献', mtxt)
         self.assertIn('测试大学学年论文评审表', mtxt)
+
+    def test_tier2_complete_example_passes_while_incomplete_draft_still_blocks(self):
+        import subprocess, sys
+        run_py = Path(__file__).resolve().parent / 'run.py'
+        skill_root = Path(__file__).resolve().parents[1]
+        # 1) Complete synthetic example passes in Tier 2 (--draft-only) with manual pagination notice
+        out_ok = self.root / 'complete_t2'
+        proc_ok = subprocess.run(
+            [sys.executable, str(run_py), 'build', str(skill_root / 'examples/complete.json'),
+             '--out', str(out_ok), '--draft-only'],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', timeout=120,
+        )
+        res_ok = json.loads(proc_ok.stdout)
+        self.assertEqual(proc_ok.returncode, 0, res_ok)
+        self.assertTrue(res_ok['ok'], res_ok)
+        self.assertEqual(res_ok['blocking_errors'], [])
+        self.assertEqual(Document(res_ok['built_docx']).core_properties.content_status, 'DraftNoPagination')
+        self.assertTrue(any('目录页码' in w or 'Tier 2' in w for w in res_ok['warnings']), res_ok['warnings'])
+
+        # 2) Incomplete draft still gets content_status='Draft' and stays blocked even if stage is flipped afterward
+        bad_json = self.root / 'incomplete.json'
+        bad_data = json.loads((skill_root / 'examples/complete.json').read_text('utf-8'))
+        bad_data['stage'] = 'draft'
+        bad_json.write_text(json.dumps(bad_data, ensure_ascii=False), encoding='utf-8')
+        out_bad = self.root / 'incomplete_t2'
+        proc_bad = subprocess.run(
+            [sys.executable, str(run_py), 'build', str(bad_json), '--out', str(out_bad), '--draft-only'],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', timeout=120,
+        )
+        res_bad = json.loads(proc_bad.stdout)
+        self.assertNotEqual(proc_bad.returncode, 0)
+        self.assertFalse(res_bad['ok'])
+        self.assertEqual(Document(res_bad['built_docx']).core_properties.content_status, 'Draft')
+        bad_data['stage'] = 'complete'
+        self.assertTrue(check(res_bad['built_docx'], bad_data)['errors'])
+
+    def test_renamed_skill_dir_warns_instead_of_failing_and_manuscript_catches_ai_leaks(self):
+        import shutil
+        # 1) Renamed directory produces a warning in compat_harness without failing valid
+        skill_root = Path(__file__).resolve().parents[1]
+        renamed = self.root / 'course-design-paper-main'
+        shutil.copytree(skill_root, renamed, ignore=shutil.ignore_patterns('.git', '__pycache__', '.venv', 'dist'))
+        comp = compat_harness.validate_skill_package(renamed)
+        self.assertTrue(comp['valid'], comp['issues'])
+        self.assertTrue(any('course-design-paper-main' in w for w in comp['warnings']), comp['warnings'])
+
+        # 2) Manuscript check catches leaked process metadata, emojis, mechanical list streak & AI clichés
+        md = self.root / 'ai_smell.md'
+        md.write_text(
+            '# 示例论文\n\n'
+            '## 1 引言\n\n'
+            '在当前人工智能大背景下，该问题已成为学术界关注的热点，不仅提升了效率而且降低了成本更具有重要的理论价值。\n\n'
+            '（来源：源码第12行）[证据E1] ✅ 对应评分项2.1。\n\n'
+            '第一，系统模块划分清晰：便于维护。\n\n'
+            '第二，接口定义明确：易于扩展。\n\n'
+            '第三，测试覆盖完整：保证质量。\n',
+            encoding='utf-8',
+        )
+        ms = check_manuscript(md)
+        hygiene_kinds = {i['kind'] for i in ms['hygiene_issues']}
+        prose_kinds = {i['kind'] for i in ms['prose_flags']}
+        self.assertIn('过程元信息泄漏', hygiene_kinds)
+        self.assertIn('空泛套话', prose_kinds)
+        self.assertIn('模板递进句式', prose_kinds)
+        self.assertIn('机械清单体倾向', prose_kinds)
 
     def test_arbitrary_university_template_custom_styles_and_lower_roman(self):
         from docx.shared import Pt
@@ -1255,6 +1324,585 @@ class PaperTests(unittest.TestCase):
         mdoc = Document(merged)
         self.assertIn('SchoolCoverTitle', [s.name for s in mdoc.styles])
         self.assertEqual(mdoc.paragraphs[0].style.name, 'SchoolCoverTitle')
+
+    def test_strict_latex_formula_engine_multiline_piecewise_sets_and_source_preservation(self):
+        import native
+        # 1) Strict syntax checks catch unknown commands (with suggestion), unmatched braces/left-right/envs/brackets, missing args, double scripts
+        bad_cases = [
+            (r'\alpah + \beta', 'UNKNOWN_COMMAND'),
+            (r'\frac{a}{b', 'UNMATCHED_BRACE'),
+            (r'\left( x + y', 'UNMATCHED_LEFT_RIGHT'),
+            (r'\begin{aligned} a &= b \end{cases}', 'UNMATCHED_ENV'),
+            (r'\begin{unknownenv} x \end{unknownenv}', 'UNKNOWN_ENV'),
+            (r'(a + b', 'UNMATCHED_BRACKET'),
+            (r'\frac{a}', 'MISSING_ARG'),
+            (r'x^2^3', 'DOUBLE_SCRIPT'),
+        ]
+        for expr, expected_code in bad_cases:
+            res = native.validate_latex(expr)
+            self.assertFalse(res['ok'], f'Expected failure for {expr}')
+            self.assertEqual(res['error']['code'], expected_code, res)
+        # Verify closest-match hint for \alpah -> \alpha
+        self.assertIn('\\alpha', native.validate_latex(r'\alpah')['error']['fix_hint'])
+        # Half-open interval [0, 1) must be accepted
+        self.assertTrue(native.validate_latex(r'x \in [0, 1) \cap \mathbb{R}')['ok'])
+
+        # 2) Over-wide single-line formula warning
+        wide_tex = ' + '.join(f'w_{{{i}}} x_{{{i}}}' for i in range(1, 22)) + ' = y'
+        wres = native.validate_latex(wide_tex, body_width_cm=16.0, display=True)
+        self.assertTrue(wres['ok'])
+        self.assertTrue(any(w['code'] == 'FORMULA_TOO_WIDE' for w in wres['warnings']), wres)
+
+        # 3) Multiline aligned, piecewise cases, math sets & special fonts build valid OMML + preserve lossless sources in DOCX
+        aligned_tex = r'\begin{aligned} \mathcal{L}(\boldsymbol{\theta}) &= \frac{1}{n}\sum_{i=1}^{n} \|f(x_i) - y_i\|_2^2 \\ &\le \lambda \|\boldsymbol{\theta}\|_2^2, \quad \boldsymbol{\theta} \in \mathbb{R}^d \end{aligned}'
+        cases_tex = r'g(x) = \begin{cases} x^2, & x \ge 0 \\ -x, & x < 0 \end{cases}'
+        fonts_tex = r'\mathbb{E}_{x \sim \mathcal{D}}[\mathfrak{g}(x)] + \mathscr{F}(\mathsf{A}, \mathtt{id}) = \binom{n}{k}'
+        d = dict(
+            profile='generic',
+            stage='complete',
+            title='严格公式与源码保留测试',
+            meta={'name': '测试'},
+            blocks=[
+                {'h': '1　数学模型'},
+                '模型定义见{eq:1}、分段函数见{eq:2}、特殊字体见{eq:3}，行内含集合{math:x \\in \\mathbb{R}^n}。',
+                {'latex': aligned_tex, 'label': 'loss'},
+                {'latex': cases_tex, 'label': 'piece'},
+                {'latex': fonts_tex, 'label': 'sets'},
+            ],
+            claims=[{'text': '模型定义见式(1)', 'basis': 'derivation', 'evidence': '第一章推导'}],
+            references=[],
+            sources=[],
+            pages={'1': 1},
+            body_pages=1,
+        )
+        out_docx = self.root / 'formula_full.docx'
+        Report(d, self.root).build().save(out_docx)
+        self.assertEqual(validate_ooxml(out_docx), [])
+        au = check(out_docx, d, base_dir=self.root)
+        self.assertEqual(au['errors'], [], au)
+
+        doc = Document(out_docx)
+        # Verify OMML eqArr, aln, m (cases), and Unicode mathbb/mathcal/mathfrak
+        self.assertTrue(doc._element.xpath('.//m:eqArr'))
+        self.assertTrue(doc._element.xpath('.//m:aln'))
+        self.assertTrue(doc._element.xpath('.//m:mPr/m:mcs/m:mc/m:mcPr/m:mcJc[@m:val="left"]'))
+        math_text = ''.join(doc._element.xpath('.//m:t/text()'))
+        self.assertIn('ℝ', math_text)
+        self.assertIn('ℒ', math_text)
+        self.assertIn('𝔼', math_text)
+
+        # Verify lossless formula source preservation (3 display + 1 inline = 4)
+        preserved = native.extract_formula_sources(out_docx)
+        self.assertEqual(len(preserved), 4)
+        self.assertEqual(preserved[0]['kind'], 'inline')
+        self.assertEqual(preserved[0]['source'], r'x \in \mathbb{R}^n')
+        self.assertEqual(preserved[1]['source'], aligned_tex)
+        self.assertEqual(preserved[1]['label'], 'loss')
+        self.assertEqual(preserved[2]['source'], cases_tex)
+        self.assertEqual(preserved[3]['source'], fonts_tex)
+
+        # 4) Fail-closed: broken formula must block Report.build()
+        bad_d = dict(d, blocks=[{'h': '1　错误公式'}, '如{eq:1}。', {'latex': r'\unknowncmd{x}'}])
+        with self.assertRaises(native.FormulaError):
+            Report(bad_d, self.root).build()
+
+    def test_personal_biblib_bibtex_roundtrip_style_switch_versions_pdf_and_backlinks(self):
+        import biblib
+        lib_path = self.root / 'my_biblib.json'
+        biblib.init_library(lib_path)
+
+        # Import BibTeX with an arXiv preprint AND its published journal version + a Chinese article
+        bib_src = self.root / 'import.bib'
+        bib_src.write_text(
+            '@misc{smith2023preprint,\n'
+            '  author = {Smith, John and Doe, Alice},\n'
+            '  title = {{Retrieval Augmented Verification for Academic Writing}},\n'
+            '  journal = {arXiv preprint arXiv:2305.12345},\n'
+            '  eprint = {2305.12345},\n'
+            '  year = {2023},\n'
+            '}\n\n'
+            '@article{smith2024pub,\n'
+            '  author = {Smith, John and Doe, Alice},\n'
+            '  title = {{Retrieval Augmented Verification for Academic Writing}},\n'
+            '  journal = {Journal of Academic AI},\n'
+            '  volume = {12},\n'
+            '  number = {3},\n'
+            '  pages = {45--60},\n'
+            '  year = {2024},\n'
+            '  doi = {10.1000/jaai.2024.001},\n'
+            '}\n\n'
+            '@article{zhang2024zh,\n'
+            '  author = {张三 and 李四},\n'
+            '  title = {基于证据链的中文论文质检方法},\n'
+            '  journal = {计算机研究与发展},\n'
+            '  volume = {61},\n'
+            '  number = {2},\n'
+            '  pages = {100--112},\n'
+            '  year = {2024},\n'
+            '}\n',
+            encoding='utf-8',
+        )
+        imp = biblib.import_to_library(lib_path, bib_src, tags=['质检'])
+        self.assertEqual(imp['added_count'], 3)
+        # Version detection should flag preprint_vs_published and pick smith2024pub as canonical
+        self.assertEqual(len(imp['version_alerts']), 1, imp['version_alerts'])
+        self.assertIn('preprint_vs_published', imp['version_alerts'][0]['reasons'])
+        self.assertEqual(imp['version_alerts'][0]['canonical_key'], 'smith2024pub')
+
+        # Link local file & verify verbatim quote evidence
+        src_doc = self.root / 'smith2024.txt'
+        src_doc.write_text('In our experiments, verification accuracy reached 94.5% across 200 papers.', encoding='utf-8')
+        lnk = biblib.link_pdf(lib_path, 'smith2024pub', src_doc, locator='p. 52', quote='verification accuracy reached 94.5%')
+        self.assertTrue(lnk['verified_evidence']['verified'])
+        ver = biblib.verify_library_evidence(lib_path)
+        self.assertTrue(ver['ok'], ver)
+
+        # Bidirectional BibTeX export & round-trip re-parse
+        exp_bib = biblib.export_bibtex(list(json.loads(lib_path.read_text('utf-8'))['entries'].values()))
+        reparsed = cite._parse_bibtex(exp_bib)
+        self.assertEqual(len(reparsed), 3)
+        self.assertEqual({r['cite_key'] for r in reparsed}, {'smith2023preprint', 'smith2024pub', 'zhang2024zh'})
+
+        # Export selected entries into a draft and test one-click citation style switching + reverse backlinks
+        bundle = biblib.export_for_draft(lib_path, ['zhang2024zh', 'smith2024pub'], style='gbt2015')
+        draft = dict(
+            profile='generic',
+            stage='complete',
+            title='文献库与格式切换测试',
+            blocks=[
+                {'h': '1　绪论'},
+                '国内研究提出了证据链质检框架[1]。',
+                {'h': '2　相关工作'},
+                '海外验证方法将准确率提升至94.5%[2]，并与前期方法[1,2]形成互补。',
+            ],
+            references=bundle['references'],
+            bib_records=bundle['bib_records'],
+            sources=bundle['sources'],
+            claims=[
+                {'text': '国内研究提出了证据链质检框架[1]。', 'basis': 'literature', 'cite_ids': [1], 'evidence': '第102页'},
+                {'text': '海外验证方法将准确率提升至94.5%[2]', 'basis': 'literature', 'cite_ids': [2], 'evidence': 'p. 52'},
+            ],
+        )
+        dp = self.root / 'switch_src.json'
+        dp.write_text(json.dumps(draft, ensure_ascii=False, indent=2), encoding='utf-8')
+
+        # Reverse lookup (backlinks)
+        bl = biblib.reverse_lookup(dp)
+        self.assertEqual(bl['total_references'], 2)
+        b1 = bl['backlinks'][0]
+        self.assertEqual(b1['chapters'], ['1　绪论', '2　相关工作'])
+        self.assertEqual(b1['citation_count'], 2)
+        self.assertEqual(len(b1['claims']), 1)
+
+        # One-click switch: gbt2015 -> apa7 -> ieee -> gbt-ay
+        apa_out = self.root / 'switch_apa.json'
+        sw_apa = biblib.switch_draft_style(dp, 'apa7', output_path=apa_out)
+        self.assertEqual(sw_apa['to_mode'], 'author-year')
+        apa_data = json.loads(apa_out.read_text('utf-8'))
+        self.assertIn('(2024).', apa_data['references'][1])
+        self.assertIn('(张三和李四, 2024)', apa_data['blocks'][1])
+        self.assertIn('(Smith & Doe, 2024)', apa_data['blocks'][3])
+
+        ieee_out = self.root / 'switch_ieee.json'
+        sw_ieee = biblib.switch_draft_style(apa_out, 'ieee', output_path=ieee_out)
+        self.assertEqual(sw_ieee['to_mode'], 'numeric')
+        ieee_data = json.loads(ieee_out.read_text('utf-8'))
+        self.assertIn('vol. 12', ieee_data['references'][1])
+        self.assertEqual(ieee_data['blocks'], draft['blocks'])
+        self.assertEqual(ieee_data['claims'], draft['claims'])
+        for path, fmt in ((apa_out, 'apa7'), (ieee_out, 'ieee')):
+            audit = cite_audit(path)
+            self.assertEqual(audit['standard'], fmt)
+            self.assertFalse(audit['errors'], audit)
+            self.assertFalse(audit['uncited_references'], audit)
+
+    def test_citation_group_safety_and_literal_math(self):
+        import biblib
+        src, dst = self.root / 'draft.json', self.root / 'new.json'
+        records = [dict(title=name, authors=[name], year='2024') for name in ('张三', '李四')]
+        data = dict(references=['a', 'b'], bib_records=records, blocks=['结果[1-2]，{math:x[1]}。', {'code': 'a[1]'}])
+        src.write_text(json.dumps(data), 'utf-8')
+        biblib.switch_draft_style(src, 'apa7', output_path=dst)
+        converted = json.loads(dst.read_text('utf-8'))
+        self.assertEqual(converted['blocks'], ['结果(张三, 2024; 李四, 2024)，{math:x[1]}。', {'code': 'a[1]'}])
+        data['blocks'] = ['不完整[1,3]']
+        src.write_text(json.dumps(data), 'utf-8')
+        with self.assertRaisesRegex(ValueError, '超出'):
+            biblib.switch_draft_style(src, 'apa7', output_path=dst, overwrite=True)
+        self.assertEqual(json.loads(dst.read_text('utf-8')), converted)
+        converted['bib_records'][1]['authors'] = ['张三']
+        src.write_text(json.dumps(converted), 'utf-8')
+        with self.assertRaisesRegex(ValueError, '唯一匹配'):
+            biblib.switch_draft_style(src, 'ieee')
+
+    def test_author_year_requires_the_correct_source_in_each_paragraph(self):
+        self.d.update(
+            citation_style='author-year',
+            blocks=[{'h': '方法'}, '按记录分组（张三, 2024）。', '复核差异（李四, 2024）。'],
+            references=['张三. 甲文[J]. 期刊, 2024, 1(1): 1-5.', '李四. 乙文[J]. 期刊, 2024, 1(2): 6-8.'],
+            sources=[dict(title=t, local_id=t, locator='第1页', checked='fulltext', claim=c)
+                     for t, c in [('甲文', '按记录分组'), ('乙文', '复核差异')]],
+        )
+        self.d['claims'][0].update(basis='literature', cite_ids=[1])
+        self.assertFalse(self.audit()['errors'])
+        self.d['claims'][0]['cite_ids'] = [2]
+        self.assertIn('文献论点1未在同段引用指定文献 [2]', self.audit()['errors'])
+
+    def test_csv_binding_coordinates_and_multiline_cells(self):
+        from citation_tokens import resolve_draft_ir
+        spec = dict(file='data.csv', row=1, col=1)
+        d = dict(blocks=['{{v}}'], data_bindings={'v': spec})
+        for newline in ('\n', '\r\n'):
+            with self.subTest(newline=newline):
+                cell = f'甲{newline}乙'
+                csv_data = f'a,b{newline}1,"{cell}"{newline}'
+                (self.root / 'data.csv').write_bytes(csv_data.encode('utf-8'))
+                self.assertEqual(resolve_draft_ir(d, self.root)[0]['blocks'], [cell])
+        for bad in (dict(row=1), dict(row=0, col=-1), dict(col=4, row=1), dict(row=True, col=0)):
+            d['data_bindings']['v'] = dict(file='data.csv', **bad)
+            with self.assertRaisesRegex(ValueError, '数据绑定 "v"'):
+                resolve_draft_ir(d, self.root)
+        with self.assertRaisesRegex(ValueError, '未定义'):
+            resolve_draft_ir(dict(abstract_en='{{missing}}'))
+
+    def test_transitive_version_clusters_preserve_all_reasons(self):
+        import biblib
+        records = [
+            dict(title='A', doi='10.1234/one', authors=['Lee']),
+            dict(title='B', doi='10.1234/one', authors=['Chen'], venue='arXiv:2305.12345v1'),
+            dict(title='C', venue='arXiv:2305.12345v2'),
+            dict(title='C', year='2025', doi='10.1234/two'),
+        ]
+        with patch('cite.title_bigrams', wraps=cite.title_bigrams) as tokenize:
+            clusters = biblib.detect_versions(records)
+        self.assertEqual(tokenize.call_count, len(records))
+        self.assertEqual(len(clusters), 1)
+        self.assertEqual(clusters[0]['reasons'], ['duplicate_arxiv', 'duplicate_doi', 'preprint_vs_published'])
+        self.assertEqual(clusters[0]['canonical_key'], 'ref4')
+
+    def test_shared_bibliography_cli(self):
+        import subprocess, sys
+        launcher = Path(__file__).with_name('run.py')
+        def run_cli(*args):
+            return subprocess.check_output([sys.executable, str(launcher), *args], encoding='utf-8', timeout=30)
+        lib = self.root / 'lib.json'
+        bib = self.root / 'refs.bib'
+        bib.write_text('@article{a, title={Test}, author={Lee, A}, year={2024}}', 'utf-8')
+        self.assertEqual(json.loads(run_cli('bib', 'import', lib, bib))['added_count'], 1)
+        self.assertEqual(len(json.loads(run_cli('bib', 'search', lib, '--query', 'Test'))), 1)
+        self.assertEqual(run_cli('bib', 'export-bib', lib), run_cli('cite', 'export-bib', lib))
+        self.assertEqual(json.loads(run_cli('bib', 'detect-versions', lib))['checked'], 1)
+        self.assertEqual(json.loads(run_cli('cite', 'detect-versions', lib))['file'], str(lib))
+
+    def test_single_audit_for_json_and_markdown(self):
+        import citation_tokens
+        draft, md = self.root / 'draft.json', self.root / 'check.md'
+        (self.root / 'data.json').write_text('{"value": "记录"}', 'utf-8')
+        self.d.update(data_bindings={'key': dict(file='data.json', path='value')})
+        self.d['blocks'][1] = '按{{key}}分组。'
+        draft.write_text(json.dumps(self.d), 'utf-8')
+        Report(self.d, self.root).build().save(self.path)
+        with patch('audit.check', wraps=check) as audit, patch('template.validate_ooxml', wraps=validate_ooxml) as validate, \
+                patch('citation_tokens._load_data_bindings', wraps=citation_tokens._load_data_bindings) as read:
+            result = run_all(self.path, draft=draft, compliance_md=md)
+        for operation in (audit, validate, read):
+            operation.assert_called_once()
+        standalone = compliance_report.build_compliance_report(self.path, draft_path=draft)
+        self.assertEqual(md.read_text('utf-8'), compliance_report.render_markdown(standalone))
+        self.assertEqual(result['compliance']['summary_counts'], standalone['summary_counts'])
+        with self.assertRaises(FileExistsError):
+            run_all(self.path, draft=draft, compliance_md=md)
+
+    def test_style_comparison_reports_latin_alignment_and_spacing(self):
+        expected = dict(latin='Times New Roman', align='justify', multiple=1.5)
+        actual = dict(latin='Arial', align='left', exact=22)
+        issues = compliance_report._compare_style_dict(actual, expected)
+        self.assertEqual(len(issues), 3, issues)
+        self.assertFalse(compliance_report._compare_style_dict(expected, expected))
+
+    def test_explicit_comparison_rules_override_draft(self):
+        self.d['margins'] = [3, 2.5, 3, 2]
+        draft, rules = self.root / 'draft.json', self.root / 'rules.json'
+        draft.write_text(json.dumps(self.d), 'utf-8')
+        rules.write_text(json.dumps({'margins': [4, 4, 4, 4]}), 'utf-8')
+        Report(self.d, self.root).build().save(self.path)
+        result = run_all(self.path, draft=draft, rules=rules)
+        self.assertFalse(result['passed'])
+        self.assertFalse(result['audit']['errors'])
+        self.assertEqual(result['compliance']['spec_source'], rules.name)
+        self.assertIn('margins', [row['id'] for row in result['compliance']['failed_items']])
+        preset_rules = compliance_report._load_rules_bundle(self.d, 'gb-thesis', None)[0]
+        self.assertEqual(preset_rules, compliance_report._load_rules_bundle(None, 'gb-thesis', None)[0])
+
+    def test_invalid_word_file_stops_before_content_checks(self):
+        self.path.write_bytes(b'broken')
+        result = run_all(self.path)
+        self.assertFalse(result['passed'])
+        self.assertTrue(result['ooxml_issues'])
+        self.assertIsNone(result['citations'])
+        self.assertIsNone(result['manuscript'])
+
+    def test_template_options_fail_before_creating_output(self):
+        import run
+        import sys
+        out = self.root / 'output'
+        draft = self.root / 'input.json'
+        draft.write_text('{}', 'utf-8')
+        for args in (['--keep-front'], ['--template', str(draft)], ['--back-from', '1'],
+                     ['--template', str(draft), '--keep-front', '--front-until', '0']):
+            argv = ['run.py', 'build', str(draft), '--out', str(out), *args]
+            with patch.object(sys, 'argv', argv), patch('builtins.print'):
+                self.assertEqual(run.main(), 2)
+            self.assertFalse(out.exists())
+
+    def test_automated_layout_safeguards_and_long_table_cross_page(self):
+        from PIL import Image
+        # Create a tall portrait image to verify both width and height body clamping
+        img_path = self.root / 'tall.png'
+        Image.new('RGB', (400, 1200), (80, 120, 160)).save(img_path)
+
+        long_rows = [['序号', '指标', '数值']] + [[str(i), f'项目{i}', f'{i*10}'] for i in range(1, 16)]
+        short_rows = [['指标', '值'], ['A', '1'], ['B', '2']]
+        d = dict(
+            profile='generic',
+            stage='complete',
+            title='自动排版防御测试',
+            meta={'name': '测试'},
+            blocks=[
+                {'h': '1　版面保护'},
+                {
+                    'figure': '超大纵向示意图',
+                    'file': 'tall.png',
+                    'width': 25,  # Intentionally exceeds A4 width & height!
+                    'lead': '示意图见{ref}。',
+                    'analysis': '由{ref}可见图片已自动按版心缩放。',
+                },
+                {
+                    'table': '短表保持整表同页',
+                    'lead': '短表见{ref}。',
+                    'widths': [2, 2],
+                    'rows': short_rows,
+                    'analysis': '由{ref}可见短表行间保持连页。',
+                },
+                {
+                    'table': '长表自动续表重复表头',
+                    'lead': '长表见{ref}。',
+                    'widths': [1, 3, 2],
+                    'rows': long_rows,
+                    'analysis': '由{ref}可见长表超过12行自动允许跨页拆分并重复表头。',
+                },
+            ],
+            claims=[{'text': '由图1可见图片已自动按版心缩放。', 'basis': 'provided', 'evidence': '构建检查'}],
+            references=[],
+            sources=[],
+            pages={'1': 1},
+            body_pages=1,
+        )
+        rep = Report(d, self.root)
+        doc = rep.build()
+        out = self.root / 'layout_guard.docx'
+        doc.save(out)
+
+        # Verify auto-scale adjustment recorded and image fits within body width & height
+        adj_kinds = {a['kind'] for a in rep.layout_adjustments}
+        self.assertIn('figure_auto_scale', adj_kinds)
+        self.assertIn('long_table_auto_split', adj_kinds)
+        self.assertLessEqual(doc.inline_shapes[0].width.cm, rep.width + 0.05)
+        self.assertLessEqual(doc.inline_shapes[0].height.cm, 15.1)
+
+        # Verify figure paragraph & heading have keep_with_next=True and keep_together=True
+        h1 = next(p for p in doc.paragraphs if p.style.name == 'Heading 1')
+        self.assertTrue(h1.paragraph_format.keep_with_next)
+        self.assertTrue(h1.paragraph_format.keep_together)
+        fig_p = next(p for p in doc.paragraphs if p._p.xpath('.//w:drawing'))
+        self.assertTrue(fig_p.paragraph_format.keep_with_next)
+        self.assertTrue(fig_p.paragraph_format.keep_together)
+
+        # Verify short table keeps interior rows together while long table releases interior rows with tblHeader
+        body_tables = [t for t in doc.tables if len(t.rows) in (3, 16)]
+        short_t, long_t = body_tables[0], body_tables[1]
+        self.assertTrue(short_t.rows[1].cells[0].paragraphs[0].paragraph_format.keep_with_next)
+        self.assertTrue(long_t.rows[0]._tr.xpath('./w:trPr/w:tblHeader'))
+        self.assertTrue(long_t.rows[0].cells[0].paragraphs[0].paragraph_format.keep_with_next)
+        self.assertFalse(long_t.rows[1].cells[0].paragraphs[0].paragraph_format.keep_with_next)
+
+        au = check(out, d, base_dir=self.root)
+        self.assertEqual(au['errors'], [], au)
+
+    def test_template_inheritance_label_refs_and_quarto_data_bindings(self):
+        import hashlib
+        from PIL import Image
+        # Prepare bound JSON + CSV experiment results and 2 small images
+        metrics_p = self.root / 'metrics.json'
+        metrics_p.write_text(json.dumps({'eval': {'acc': 96.42}}), encoding='utf-8')
+        metrics_sha = hashlib.sha256(metrics_p.read_bytes()).hexdigest()
+
+        csv_p = self.root / 'bench.csv'
+        csv_p.write_text('方案,耗时ms\n基线,120\n本文方法,48\n', encoding='utf-8')
+        csv_sha = hashlib.sha256(csv_p.read_bytes()).hexdigest()
+
+        for fn in ('a.png', 'b.png'):
+            Image.new('RGB', (200, 120), (100, 140, 180)).save(self.root / fn)
+
+        d = dict(
+            profile='teacher',
+            document_type='毕业论文',
+            stage='complete',
+            title='模板继承与可计算数据绑定测试',
+            meta={'name': '测试'},
+            abstract='本测试验证模板继承、语义标签自动引用及本地数据绑定。',
+            keywords=['模板继承', '语义引用', '数据绑定'],
+            abstract_en='This test verifies template inheritance, semantic label refs, and local data bindings.',
+            keywords_en=['Inheritance', 'Labels', 'Bindings'],
+            data_bindings={
+                'acc': {'file': 'metrics.json', 'path': 'eval.acc', 'format': '{:.1f}%', 'sha256': metrics_sha},
+                'bench_tbl': {'file': 'bench.csv', 'sha256': csv_sha},
+            },
+            teacher={
+                'extends': 'hutb-thesis',
+                'rules': [
+                    {
+                        'source': '学院微调通知',
+                        'set': {
+                            'body': {'exact': 20},  # Only override exact line spacing; cn/pt/indent inherited!
+                            'words': [10, None],
+                            'abstract_words': [10, 300],
+                            'abstract_en_words': [5, 300],
+                            'references': [0, None],
+                            'foreign_references': [0, None],
+                            'toc': False,  # Cleanly overrides inherited toc=True & drops toc_depth/toc_page_num!
+                        },
+                    }
+                ],
+                'criteria': [
+                    {'source': '学院微调通知', 'item': '实验准确率核验', 'status': 'verified', 'where': '96.4%', 'evidence': 'metrics.json'}
+                ],
+            },
+            blocks=[
+                {'h': '1　系统方法', 'label': 'method'},
+                '在{sec:method}中，系统架构见{fig:arch}，核心目标函数见{eq:loss}，实测准确率达{{acc}}，详细耗时对比见{tab:perf}。',
+                {'figure': '前置补充图', 'file': 'a.png', 'width': 8, 'lead': '补充图见{ref}。', 'analysis': '结合{ref}说明前置模块。'},
+                {'figure': '核心架构图', 'label': 'arch', 'file': 'b.png', 'width': 8, 'lead': '总体架构如{ref}所示。', 'analysis': '由{ref}可见各层职责清晰。'},
+                {'latex': r'L = \frac{1}{n}\sum_{i=1}^n (y_i - \hat{y}_i)^2', 'label': 'loss'},
+                {
+                    'table': '性能实测对比',
+                    'label': 'perf',
+                    'from_binding': 'bench_tbl',
+                    'lead': '实测对比见{ref}。',
+                    'analysis': '由{ref}可见本文方法耗时降至48ms。',
+                },
+            ],
+            claims=[
+                {'text': '实测准确率达{{acc}}', 'basis': 'run', 'input': 'metrics.json', 'output': '96.4%', 'evidence': 'metrics.json'}
+            ],
+            references=[],
+            sources=[],
+        )
+        # Verify template inheritance deep-merged body style (inherited cn=宋体, pt=12, indent=24; overridden exact=20)
+        resolved_rules = teacher.resolve(d)
+        self.assertEqual(resolved_rules['body']['exact'], 20)
+        self.assertEqual(resolved_rules['body']['cn'], '宋体')
+        self.assertEqual(resolved_rules['body']['pt'], 12)
+        self.assertFalse(resolved_rules['toc'])
+
+        out = self.root / 'inherited_bound.docx'
+        Report(d, self.root).build().save(out)
+        self.assertEqual(validate_ooxml(out), [])
+        doc = Document(out)
+        full_txt = '\n'.join(p.text for p in doc.paragraphs)
+        # Because a.png was inserted before b.png(label=arch), {fig:arch} MUST resolve to 图2!
+        self.assertIn('系统架构见图2', full_txt)
+        self.assertIn('核心目标函数见式(1)', full_txt)
+        self.assertIn('实测准确率达96.4%', full_txt)
+        self.assertIn('详细耗时对比见表1', full_txt)
+
+        au = check(out, d, base_dir=self.root)
+        self.assertEqual(au['errors'], [], au)
+        self.assertIn('acc', au['evidence']['verified_bindings'])
+        self.assertIn('bench_tbl', au['evidence']['verified_bindings'])
+
+        # Fail-closed: tampering with bound metrics.json must be rejected!
+        metrics_p.write_text(json.dumps({'eval': {'acc': 99.9}}), encoding='utf-8')
+        au_tampered = check(out, d, base_dir=self.root)
+        self.assertTrue(au_tampered['errors'])
+
+    def test_session_check_chapter_and_compact_cli_modes(self):
+        import subprocess, sys
+        ws = self.root / 'sess_ws'
+        draft = dict(
+            profile='generic',
+            stage='draft',
+            title='分章校验测试',
+            blocks=[
+                {'h': '1　引言'},
+                '第一章正文引用[@ref1, p. 12]。',
+                {'h': '2　方法'},
+                '第二章正文引用[@missing_key]。',
+                {'latex': r'\badcmd{x}'},
+            ],
+            references=['张三. 测试论文[J]. 测试学报, 2024, 1(1): 1-5.'],
+            sources=[{'title': '测试论文', 'local_id': 'S1', 'locator': '第12页', 'checked': 'fulltext', 'claim': '第一章正文引用'}],
+            claims=[{'text': '第一章正文引用[@ref1, p. 12]。', 'basis': 'literature', 'cite_keys': ['ref1'], 'evidence': '第12页'}],
+        )
+        dp = self.root / 'sess_src.json'
+        dp.write_text(json.dumps(draft, ensure_ascii=False), encoding='utf-8')
+        session.init_workspace(ws, draft_path=dp)
+
+        # Chapter 1 should pass single-chapter check; Chapter 2 should fail on both unknown LaTeX cmd & missing @key
+        c1 = session.check_chapter(ws, 1)
+        self.assertTrue(c1['passed'], c1)
+        c2 = session.check_chapter(ws, 2)
+        self.assertFalse(c2['passed'])
+        self.assertTrue(any('公式语法错误' in e for e in c2['errors']), c2['errors'])
+        self.assertTrue(any('missing_key' in e for e in c2['errors']), c2['errors'])
+
+        # Fix chapter 2, merge with inline page locator [@ref1, p. 12], and test run.py build --compact
+        ch2_path = ws / 'chapters/02.json'
+        ch2_data = json.loads(ch2_path.read_text('utf-8'))
+        ch2_data['blocks'] = [{'h': '2　方法'}, '第二章正文引用[@ref1, 第12页]。', {'latex': r'\alpha + \beta = \gamma'}]
+        ch2_path.write_text(json.dumps(ch2_data, ensure_ascii=False), encoding='utf-8')
+        self.assertTrue(session.check_chapter(ws, 2)['passed'])
+
+        merged_p = self.root / 'merged_sess.json'
+        mres = session.merge_workspace(ws, merged_p)
+        self.assertTrue(mres['merged'], mres)
+        md = json.loads(merged_p.read_text('utf-8'))
+        self.assertIn('[1]', md['blocks'][1])
+        self.assertIn('[1]', md['blocks'][3])
+
+        # Test run.py formula check & build --compact on examples/complete.json
+        run_py = Path(__file__).resolve().parent / 'run.py'
+        skill_root = Path(__file__).resolve().parents[1]
+        fproc = subprocess.run(
+            [sys.executable, str(run_py), 'formula', 'check', '--expr', r'\mathbb{R}^n'],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', timeout=60,
+        )
+        self.assertEqual(fproc.returncode, 0, fproc.stdout + fproc.stderr)
+        self.assertTrue(json.loads(fproc.stdout)['ok'])
+
+        bproc = subprocess.run(
+            [sys.executable, str(run_py), 'build', str(skill_root / 'examples/complete.json'),
+             '--out', str(self.root / 'compact_out'), '--draft-only', '--compact'],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', timeout=120,
+        )
+        self.assertEqual(bproc.returncode, 0, bproc.stdout + bproc.stderr)
+        bres = json.loads(bproc.stdout)
+        self.assertTrue(bres['ok'])
+        self.assertNotIn('warnings', bres)  # --compact omits verbose non-blocking fields!
+
+    def test_python310_syntax_compatibility_across_all_scripts(self):
+        import ast, re
+        skill_root = Path(__file__).resolve().parents[1]
+        for folder in ('scripts', 'tools'):
+            for py_file in sorted((skill_root / folder).glob('*.py')):
+                src = py_file.read_text('utf-8')
+                ast.parse(src, filename=str(py_file), feature_version=(3, 10))
+                for lineno, line in enumerate(src.splitlines(), 1):
+                    # PEP 701 (backslashes inside f-string expressions) is Python 3.12+ only
+                    self.assertIsNone(
+                        re.search(r'f[\'\"][^\'\"]*\{[^}]*\\[^}]*\}', line),
+                        f'{py_file.name}:{lineno} uses Python 3.12-only backslash inside f-string expression',
+                    )
 
 
 if __name__ == '__main__':

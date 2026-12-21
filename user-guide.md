@@ -1,12 +1,12 @@
-# 课设与论文助手使用说明 · v1.0.0
+# 课设与论文助手使用说明
 
 先按 [README](README.md) 安装。下面示例可直接改成自己的任务。无法自动发现技能的客户端，可以手动指明技能文件路径和本次所需资料。首次需要生成 Word 时，Agent 会先运行 `setup_env.py --check` 自动检测环境并按需降级或提示授权安装依赖。
 
 ## 第一次运行与排错
 
-请下载 [v1.0.0 安装包](https://github.com/duktig06/course-design-paper/releases/tag/v1.0.0) 中的 `course-design-paper-v1.0.0.zip`。若下载的是自动生成的 Source code，请将解压后的顶层目录改名为 `course-design-paper`。打开终端进入能看到 `SKILL.md` 和 `scripts` 的目录，按 README 配置环境。只在网页里试用时，直接复制[网页 AI 通用提示词](网页AI通用提示词.md)。
+使用本页功能时请下载同一版本的源码和文档。[历史发行包](https://github.com/duktig06/course-design-paper/releases)的命令和文件名可能有差异，请参考各自包内的 README。若下载的是 GitHub 自动生成的 Source code，请将解压后的顶层目录改名为 `course-design-paper`。打开终端进入能看到 `SKILL.md` 和 `scripts` 的目录，按 README 配置环境。只在网页里试用时，直接复制 [web-ai-prompt.md](web-ai-prompt.md)。
 
-先运行完整合成样例，再试导入未完成的 Markdown，比较两次输出。
+先运行完整合成样例，再导入未完成的 Markdown，比较两次输出。下文用 `python` 表示 Python 3.10+，在 macOS / Linux 上可换成 `python3`，Windows 上可换成 `py -3`。
 
 ```sh
 python scripts/run.py build examples/complete.json --out sample-final
@@ -16,7 +16,7 @@ python scripts/run.py build sample.json --out sample-draft
 
 | 看到的现象 | 怎么处理 |
 | --- | --- |
-| 第一次出现 `ok: true` | 查看 `sample-final/report.docx` 和 `验收报告.md`。自动检查通过后仍要处理人工复核项。 |
+| 第一次出现 `ok: true` | 打开 `output_docx` 指向的文档和 `验收报告.md`。已自动分页时是 `report.docx`，未分页时是 `draft.docx`。两种情况都要检查人工复核项。 |
 | 第二次出现 `ok: false`，有 `draft.docx` | 示例原文只含正文，导入后缺少论点与依据的对应关系。对照 [complete.json](examples/complete.json) 的 `claims` 阅读 `blocking_errors`。请为自己的每条结论补上可查依据并审阅全文，不能只改阶段标记。 |
 | 两次都有草稿但提示目录页码未缓存 | 检查 `setup --check` 的能力层级。缺少分页条件时可用 Word 或 WPS 更新整个目录、逐页核对，或安装 LibreOffice 和中文字体后重新生成。 |
 | 找不到 Python 或 Word 依赖 | 用 `python3 --version` 或 `py -3 --version` 核对版本。按[运行条件](references/runtime.md)创建独立环境，确认运行目录正确。 |
@@ -57,7 +57,7 @@ python scripts/run.py build sample.json --out sample-draft
 2. **模板提取或选择预设**：有本校模板时用 `template.py "学校模板.docx" --extract-rules` 提取版式；也可直接用 `init_draft.py --preset hutb-thesis`（或 `gb-thesis` 等）初始化，或 `--from-md paper.md --preset hutb-thesis` 导入 Markdown 初稿。
 3. **长稿续写**：真实资料和工作文件都放在项目外。长稿用 `session.py brief 工作区 --compact` 获取进度，按章补写，核实合并后的编号和关键数值。见[续写说明](references/workbench.md)。
 4. **生成、融合原封面与分页预览**：依据 [生成接口](references/tools.md) 补充正文、证据与文献。有 LibreOffice 时用 `preview.py draft.json check-out` 多轮渲染回填目录与页码；无 LibreOffice 时自动降级为 `report.py draft.json draft.docx --draft-only` 并在 Word/WPS 中“更新整个目录”。需要保留学校官方封面/声明页时，使用 `template.py "学校模板.docx" --merge-front "check-out/report.docx" --output "融合封面版.docx"`。
-5. **综合质检与逐项格式验收报告**：运行 `check_all.py` 并附加 `--compliance-md "验收报告.md"`，或单独运行 `compliance_report.py "成品.docx" --draft draft.json --format md`，逐项核对通过项、未通过项及待人工核查项（如封面/声明签署、最终打印版复核）。批注清理和接受修订仅用于确认后的副本。
+5. **综合质检与逐项格式验收报告**：运行 `check_all.py` 并附加 `--compliance-md "验收报告.md"`，或对合并前的正文单独运行 `compliance_report.py "check-out/report.docx" --draft draft.json --layout check-out/layout.json --format md`，逐项核对通过项、未通过项及待人工核查项（如封面/声明签署、最终打印版复核）。批注清理和接受修订仅用于确认后的副本。
 
 ## 验证其他客户端
 

@@ -2,13 +2,50 @@
 
 本文件记录 `course-design-paper` 各版本的主要变更。
 
-## [Unreleased]
+## [v1.1.0] - 2026-12-21
+
+### 引文、构建和使用体验
+- 修复组合引文转回编号时丢失条目的问题。转换时检查越界编号与歧义，保留行内数学公式和代码。著者年份制按同段的作者和年份核对指定来源。
+- APA、IEEE 稿件可单独核对引文与题录的对应关系。外部 DOCX 可使用 `--standard apa7` 或 `--standard ieee`，具体著录格式仍需人工复核。
+- 文献版本识别预先整理每条题录的标识、作者和题名，合并同组原因，避免为每一对记录重复解析。
+- 修正草稿覆盖显式验收规则的问题。指定 `--preset` 时按该预设对照，`--rules` 覆盖对应字段，原草稿仍用于检查生成和证据一致性。样式比较补查西文字体、对齐方式和固定行距与倍数行距的冲突。损坏的 Word 文件会返回结构错误并停止正文检查。
+- 综合检查共用同一份草稿、数据绑定和审计结果，直接输出 Markdown 验收报告。CSV 保留单元格中的换行，拒绝缺失、负数或越界的行列索引。
+- 模板参数组合有误时在创建输出目录前提示。环境自检现在计入格式验收结果。构建、环境检查和分页共用环境探测逻辑，打包与静态检查共用文件清单。
+- 首页新增项目图标和 13 秒示例动图，展示 Word 正文和验收结果。补齐克隆、安装、运行与贡献步骤，说明未分页及合并模板时的验收范围。发行包保留图片原始字节。
+
+### 公开分发规范、跨版本兼容与文档升级
+- **修复 Python 3.10 / 3.11 语法兼容问题**：消除 `scripts/biblib.py` 与 `scripts/native.py` 中 4 处仅 Python 3.12+ 支持的 f-string 表达式内反斜杠写法，并在 `scripts/selftest.py` 新增全仓库 Python 3.10 语法兼容回归测试。
+- **提升可发现性与元数据完整度**：将 `SKILL.md` 的 `description` 升级为中英双语且明确排除不适用场景（控制在 300 字符内），在 frontmatter 补齐 `compatibility` 与 `metadata.dependencies` 依赖清单，统一消除文档中容易误复制的 `"/技能目录/..."` 占位路径。
+- **统一 ASCII `kebab-case` 文件命名**：将 `使用说明.md`、`网页AI通用提示词.md`、`examples/验收报告.md` 重命名为 `user-guide.md`、`web-ai-prompt.md`、`examples/compliance-report.md`，彻底消除旧版命令行 `unzip` 在跨平台解压中文文件名时的乱码风险，并同步更新 `.gitignore`、`package_release.py` 与 `compat_harness.py`。
+
+### 架构升级与深度优化（公式引擎、个人文献库、自动排版防御与省 Token 工作流）
+- **严格 LaTeX 公式引擎与源码无损保留（`scripts/native.py`、`report.py`、`audit.py`）**：
+  - 新增严格语法校验（`FormulaError` + `validate_latex`）：检测未知命令（附 `difflib` 拼写修正建议）、花括号/`\left...\right`/环境/括号不匹配、缺失必选参数与重复上下标；任意块级或行内公式失败均 Fail-Closed 阻止定稿。
+  - 完整支持多行与对齐公式（`aligned`/`align`/`align*`/`gather`/`split`/`eqnarray`/`multline` 映射至原生 OMML `<m:eqArr>` + `<m:aln/>`）、分段函数（`cases`/`dcases`/`rcases` 左对齐矩阵）、数学集合与特殊字体（`\mathbb`/`\mathcal`/`\mathfrak`/`\mathscr`/`\mathsf`/`\mathtt`/`\boldsymbol` 等）及 `\binom`/`\overset`/`\underset`/`\underline`/`\not`。
+  - 新增单行公式版心宽度估算与过宽拆行提示；所有生成公式的原始 LaTeX/AST 源码自动无损保留在 `.docx` 标准 `customXml/cdp_formulas.xml` 部件中，支持 `run.py formula check` 预检与 `run.py formula extract` 反向还原。
+- **跨论文个人文献库与引文全周期工具（`scripts/biblib.py`、`scripts/cite.py`）**：
+  - 新增本地可复用个人文献库（`run.py bib init/import/search/export-draft`），支持 BibTeX 双向导入与标准 `.bib` 导出（`export-bib`）。
+  - 支持 6 种学术引用格式一键切换（`gbt2015`/`gbt2025`/`gbt-ay`/`apa7`/`ieee`/`mla9`，同步改写文献表与正文引文标记）。
+  - 新增同一文献不同版本识别（`detect-versions`，自动检出 arXiv 预印本与正式发表版、版次变体及重复 DOI 并推荐保留正式版）。
+  - 支持文献条目与本地 PDF 文件绑定（记录 SHA-256、页数及页码-原句证据锚点并支持一键重验 `verify-evidence`），以及章节/段落/论点级别的反向引用查询（`backlinks`）。
+- **七项自动排版防御与智能布局检测（`scripts/report.py`、`audit.py`、`preview.py`）**：
+  - 实现图片与题注强制绑定（`keep_with_next`+`keep_together`）、章节标题防页尾孤立、图片按版心宽度与高度双重自动缩放、超 12 行长表自动跨页拆分并重复表头（`w:tblHeader`+`w:cantSplit`，短表保持整表同页）、单行公式过宽预警、全样式显式开启孤行控制（`widowControl`），以及 PDF 渲染期页尾孤立标题与页尾大面积留白自动检测（`layout_suggestions`）。
+- **LaTeX / Pandoc / Typst / Quarto 启发式架构与省 Token 优化**：
+  - **模板继承（`teacher.extends`）**：支持直接继承内置预设并深度合并局部样式差异（如仅覆写 `body.exact`），大幅减少配置冗余与上下文 token 消耗。
+  - **语义标签自动交叉引用**：支持块级 `label` 与 `{fig:label}`/`{tab:label}`/`{eq:label}`/`{sec:label}` 编译期自动编号，增删章节与图表不再破坏交叉引用。
+  - **可计算数据绑定（`data_bindings`）**：支持正文 `{{metric}}` 与表格 `from_binding` 直接读取本地 JSON/CSV 实验结果并做 SHA-256 防篡改核验。
+  - **可定位结构化诊断与省 Token 入口**：`audit.py`、`check_all.py --compact` 与 `run.py build --compact` 输出带 `code`/`location`/`fix_hint` 的精简诊断；`session.py check-chapter` 支持单章增量校验，无需反复读入全稿。
+
+### 核心修复与质量升级
+- **修复 Tier 2（无 LibreOffice）主链路死结**：`report.py --draft-only` 在 `stage == 'complete'` 时改为标记 `DraftNoPagination`（仅 `stage != 'complete'` 才标记 `Draft`），`audit.py` 与 `check_all.py` 将无 LibreOffice 导致的未缓存目录页码转为人工复核警告而非阻断错误，使 Windows / Tier 2 环境运行 `build examples/complete.json` 正常返回 `ok: true`；未完成初稿（如 `quickstart.md`）仍严格 Fail-Closed 拦截。
+- **修复改名目录运行自测报错**：`compat_harness.py` 将目录名与 `SKILL.md` 的 `name` 不一致从阻断错误降级为警告（`warnings`），避免用户解压 GitHub 自动源码包（如 `course-design-paper-main`）时 `selftest.py` 误报失败。
+- **强化正文纯净度与去 AI 味规范**：在 `SKILL.md`、`references/writing.md` 与 `网页AI通用提示词.md` 中明确隔离辅助台账与论文本体，禁止硬凑多余章节与机械清单体；`scripts/manuscript.py` 新增过程元信息泄漏（`[证据...]`、`对应评分项`、Emoji、Markdown 残留）、正文异常局部加粗、机械清单体及扩展 AI 套话自动检测。
+- **提升核心审计模块可读性**：为 `scripts/audit.py`、`scripts/evidence.py`、`scripts/cite.py` 补充 Python 类型标注、模块与函数文档字符串，并展开压缩单行代码。
+- **修复 CI 徽章与补全端到端构建验证**：主工作流 `.github/workflows/ci.yml` 聚焦 Linux（Tier 3）与 Windows（Tier 2）并新增真实 `run.py build` 冒烟验证；将排队较长的 macOS 检查拆分为独立工作流 `.github/workflows/macos-check.yml`（按需及 `v*` 标签触发）。
 
 ### 文档与工程优化
-- `README.md` 新增多客户端（Codex / Antigravity / Claude Code / Cursor）安装路径说明、动态版本徽章及解压提示。
 - 统一 `agents/openai.yaml` 的展示名称为「课设与论文助手」。
 - 新增 `CONTRIBUTING.md`（含高校公开格式预设贡献规范）与 `CHANGELOG.md`。
-- GitHub Actions 工作流（`.github/workflows/ci.yml`）新增并发任务自动取消与 `pip` 依赖缓存。
 
 ## [v1.0.0] - 2026-12-21
 

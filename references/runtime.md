@@ -16,20 +16,20 @@
 按实测能力层级（Tier 0–3）开始正式写作与排版；受限环境自动降级，绝不中断纯文本/可用功能
 ```
 
-标准环境检查与配置命令（纯标准库，兼容 Python 3.8+，绝不修改系统全局 Python）：
+标准环境检查与配置命令（在技能根目录执行；纯标准库，兼容 Python 3.8+，绝不修改系统全局 Python）：
 
 ```sh
 # 1) 只读探测：输出 OS、Python 版本、依赖包、中文字体、LibreOffice、能力层级 (Tier) 与分系统安装建议
-python3 -B -X utf8 "/技能目录/scripts/setup_env.py" --check
+python3 scripts/run.py setup --check
 
-# 2) 取得用户授权后，在任务目录创建独立 .venv、安装依赖并用合成 Word 自检（可选 --with-excel 加装 openpyxl）
-python3 -B -X utf8 "/技能目录/scripts/setup_env.py" --install --venv ".venv" --verify
+# 2) 取得用户授权后，在技能或任务目录创建独立 .venv、安装依赖并用合成 Word 自检（可选 --with-excel 加装 openpyxl）
+python3 scripts/run.py setup --install --venv ".venv" --verify
 
 # 3) 已有环境快速核验
-python3 -B -X utf8 "/技能目录/scripts/doctor.py"
+python3 scripts/run.py doctor
 ```
 
-- **权限与安全边界**：未显式传入 `--install` 时 `setup_env.py` 严格只读。对于需要系统包管理器或管理员权限的软件（如 LibreOffice、Linux 中文字体），仅返回对应平台的推荐命令（macOS `brew install --cask libreoffice`、Windows `winget install TheDocumentFoundation.LibreOffice`、Linux `apt-get install libreoffice-writer fonts-noto-cjk`），不擅自提权；用户选择暂不安装时自动以 **Tier 2** 运行。
+- **权限与安全边界**：未显式传入 `--install` 时 `setup_env.py` 严格只读。对于需要系统包管理器或管理员权限的软件（如 LibreOffice、Linux 中文字体），仅返回对应平台的推荐命令（macOS `brew install --cask libreoffice` 或直接从 [LibreOffice 官网](https://www.libreoffice.org/download/download-libreoffice/) 下载 Apple Silicon/Intel `.dmg` 拖入 `/Applications`；Windows `winget install TheDocumentFoundation.LibreOffice`；Linux `apt-get install libreoffice-writer fonts-noto-cjk`），不擅自提权；用户选择暂不安装时自动以 **Tier 2** 运行。
 
 ## 2. 不同能力 Agent 自动适配与分层降级矩阵
 
@@ -40,40 +40,42 @@ python3 -B -X utf8 "/技能目录/scripts/doctor.py"
 | **Tier 2（Python + 核心依赖）** | 已装 `python-docx`、`lxml`、`Pillow`（缺 LibreOffice） | Tier 1 + `report.py --draft-only` 生成完整可编辑 Word（三线表、OMML 公式、独立摘要罗马页码、目录、页眉、附录独立编号、圈码脚注）、`template.py`（批注/修订/模板提取 `--extract-rules`/保留原封面 `--merge-front`）、`check_all.py`、`compliance_report.py` | 交付待核验稿并输出逐项格式验收报告，明确提醒用户在 Microsoft Word / WPS 中“更新整个目录”与检查分页 |
 | **Tier 3（完整自动化）** | Tier 2 + `pypdfium2` + LibreOffice + 中文字体 | Tier 2 + `preview.py` 多轮分页与目录页码自动回填、PDF/每页 PNG 渲染、三线表矢量线自动核验 | 交付 `report.docx` 与逐项格式验收报告；提交前仍建议在最终打印设备的 Microsoft Word / WPS 中复核 |
 
-可选扩展依赖：读取 Excel 评分表需 `openpyxl`；网站运行截图需 Node.js + Playwright + 浏览器。
+可选扩展依赖：读取 Excel 评分表需 `openpyxl`（运行 `python3 scripts/run.py setup --install --venv .venv --with-excel`）；网站运行截图需 Node.js 18+ 与 Playwright（在独立临时目录执行 `npm install playwright && npx playwright install chromium`，见 `scripts/capture.cjs`）。
 
 ### 常见客户端与 Harness 适配说明
 
-不同 Agent 宿主的能力差异较大，统一通过**单一入口 `scripts/run.py`**（自动寻址 `.venv`/Python 3.10+、强制 UTF-8 防 Windows GBK 乱码）与**便携提示词 `网页AI通用提示词.md`**适配：
+不同 Agent 宿主的能力差异较大，统一通过**单一入口 `scripts/run.py`**（自动寻址 `.venv`/Python 3.10+、强制 UTF-8 防 Windows GBK 乱码）与**便携提示词 `web-ai-prompt.md`**适配：
 
 - **本地全能 Agent（Codex / Antigravity / Claude Code / Gemini CLI / OpenCode / Cursor）**：支持加载技能目录、读写本地文件与执行脚本。优先调用 `python scripts/run.py setup --check` 与 `python scripts/run.py build ...`；有 LibreOffice 时达 **Tier 3**，无 LibreOffice 时自动降级 **Tier 2**。
-- **国产/轻量本地 Harness（WorkBuddy / DeepSeekHarness / Cline / Roo Code 等）**：只要具备文件读写与终端命令执行权限，即可将本目录加入技能/规则路径或在首轮指明 `SKILL.md`。强烈建议统一调用 `python scripts/run.py`（无需手动激活虚拟环境或记 `-B -X utf8`），并用 `run.py build` 一键串联生成、封面融合、质检与格式验收，减少多步调用出错率。
-- **网页 AI 与无终端客户端（豆包 / DeepSeek 网页版 / Kimi / ChatGPT 网页版等）**：不依赖技能文件夹协议，直接复制或上传仓库根目录的 [网页AI通用提示词.md](../网页AI通用提示词.md) 即可按 **Tier 0** 产出高标准 Markdown 正文、证据表与 Word 手工排版清单；如平台自带 Python 代码沙盒且允许装包，亦可按需升级到 Tier 2。
-- **诚实说明**：各客户端版本迭代快，仓库内的静态检查不代替实机验证；最终论文分数不仅取决于排版自动化，还取决于研究问题、真实实验/数据质量与作者本人对原文的核查。实机六场景测试方法见[使用说明](../使用说明.md)。
+- **国产/轻量本地 Harness（WorkBuddy / DeepSeekHarness / Cline / Roo Code 等）**：只要具备文件读写与终端命令执行权限，即可将本目录加入技能/规则路径或在首轮指明 `SKILL.md`。强烈建议统一调用 `python scripts/run.py`（无需手动激活虚拟环境或记 `-B -X utf8`），并用 `run.py build --compact` 一键串联生成、封面融合、质检与格式验收，减少多步调用出错率并节省上下文 token。
+- **网页 AI 与无终端客户端（豆包 / DeepSeek 网页版 / Kimi / ChatGPT 网页版等）**：不依赖技能文件夹协议，直接复制或上传仓库根目录的 [web-ai-prompt.md](../web-ai-prompt.md) 即可按 **Tier 0** 产出高标准 Markdown 正文、证据表与 Word 手工排版清单；如平台自带 Python 代码沙盒且允许装包，亦可按需升级到 Tier 2。
+- **诚实说明**：各客户端版本迭代快，仓库内的静态检查不代替实机验证；最终论文分数不仅取决于排版自动化，还取决于研究问题、真实实验/数据质量与作者本人对原文的核查。实机六场景测试方法见[使用说明](../user-guide.md)。
 
 ## 3. 标准命令入口（推荐统一通过 `run.py` 调用）
 
-`scripts/run.py` 为纯标准库入口，兼容 Python 3.8+ 与 Windows PowerShell/CMD/macOS/Linux，会自动寻找 `.venv` 或 Python 3.10+ 并统一 UTF-8 编码；含空格路径逐个加引号：
+`scripts/run.py` 为纯标准库入口，兼容 Python 3.8+ 与 Windows PowerShell/CMD/macOS/Linux，会自动寻找 `.venv` 或 Python 3.10+ 并统一 UTF-8 编码；以下均在技能根目录执行（跨目录调用时替换为完整路径并加引号）：
 
 ```sh
 # 1) 首次环境探测与经授权的独立虚拟环境配置 + 合成 Word 自检
-python "/技能目录/scripts/run.py" setup --check
-python "/技能目录/scripts/run.py" setup --install --venv ".venv" --verify
+python scripts/run.py setup --check
+python scripts/run.py setup --install --venv ".venv" --verify
 
 # 2) 查看高校格式预设 / 从任意高校 Word 模板提取格式规则
-python "/技能目录/scripts/run.py" presets list
-python "/技能目录/scripts/run.py" extract "学校模板.docx" --output extracted_rules.json
+python scripts/run.py presets list
+python scripts/run.py extract "学校模板.docx" --output extracted_rules.json
 
 # 3) 生成草稿 JSON（支持 --preset 与 --from-md）
-python "/技能目录/scripts/run.py" init --preset hutb-thesis --title "题目" --cohort "2026届" --output draft.json
-python "/技能目录/scripts/run.py" init --from-md "初稿.md" --preset hutb-thesis --no-cover --output draft.json
+python scripts/run.py init --preset hutb-thesis --title "题目" --cohort "2026届" --output draft.json
+python scripts/run.py init --from-md "初稿.md" --preset hutb-thesis --no-cover --output draft.json
 
 # 4) 一键完整构建流水线（自动判断 Tier 3 分页或 Tier 2 草稿 + 可选保留学校原封面/末页评审表 + 一键质检 + 验收报告.md）
-python "/技能目录/scripts/run.py" build "draft.json" --out "check-out" --template "学校模板.docx" --keep-front --keep-back
+python scripts/run.py build "draft.json" --out "check-out" --template "学校模板.docx" --keep-front --keep-back --compact
 
-# 5) 单独调用某项工具（也可直接运行各独立脚本）
-python "/技能目录/scripts/run.py" check "check-out/report.docx" --draft "draft.json" --summary
-python "/技能目录/scripts/run.py" compliance "check-out/report.docx" --preset hutb-thesis --format md
+# 5) 单独调用某项工具（公式校验 / 文献库 / 综合质检 / 格式验收）
+python scripts/run.py formula check "draft.json"
+python scripts/run.py bib backlinks "draft.json"
+python scripts/run.py check "check-out/report.docx" --draft "draft.json" --compact
+python scripts/run.py compliance "check-out/report.docx" --preset hutb-thesis --format md
 ```
 
 ## 4. 轻量 / 弱 Agent 分步防错策略
