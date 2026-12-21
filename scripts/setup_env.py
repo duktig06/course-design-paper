@@ -4,7 +4,6 @@ import argparse
 import json
 import os
 from pathlib import Path
-import platform
 import shutil
 import subprocess
 import sys
@@ -56,69 +55,36 @@ def _os_install_hints(os_key, missing, uv_path):
     return hints
 
 
-def _venv_python(venv_dir):
-    if platform.system() == "Windows":
-        return venv_dir / "Scripts" / "python.exe"
-    return venv_dir / "bin" / "python"
-
-
-def _find_py310_or_newer():
-    if sys.version_info >= (3, 10):
-        return sys.executable
-    for name in ("python3.13", "python3.12", "python3.11", "python3.10"):
-        p = shutil.which(name)
-        if p:
-            return p
-    for extra in (
-        "/opt/homebrew/bin/python3.12",
-        "/opt/homebrew/bin/python3.11",
-        "/usr/local/bin/python3.12",
-        "/usr/local/bin/python3.11",
-    ):
-        if Path(extra).is_file():
-            return extra
-    return None
-
-
 def install_venv(venv_dir, with_excel=False):
     """Create or reuse an isolated .venv and install required Python packages (never touches global Python)."""
     venv_dir = Path(venv_dir).resolve()
     uv = shutil.which("uv")
     steps = []
-    py_exe = _venv_python(venv_dir)
+    py_exe = doctor.venv_python(venv_dir)
 
     if not py_exe.is_file():
         if uv:
             cmd = [uv, "venv", str(venv_dir), "--python", "3.12"]
-            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=180)
-            if res.returncode != 0:
-                # Fallback to any available python via uv
-                cmd = [uv, "venv", str(venv_dir)]
-                res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=180)
-            steps.append(dict(step="create_venv", cmd=cmd, returncode=res.returncode, output=res.stdout[-500:]))
-            if res.returncode != 0:
-                return dict(ok=False, venv=str(venv_dir), steps=steps, error="创建虚拟环境失败")
         else:
-            base_py = _find_py310_or_newer()
+            base_py = sys.executable if sys.version_info >= (3, 10) else next(iter(doctor.python_candidates(versioned_only=True)), None)
             if not base_py:
                 return dict(ok=False, venv=str(venv_dir), steps=steps, error="未找到 Python 3.10+ 解释器，请先按 install_hints 安装 Python 3.12 或 uv")
             cmd = [base_py, "-m", "venv", str(venv_dir)]
+        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=180)
+        if uv and res.returncode != 0:
+            cmd = [uv, "venv", str(venv_dir)]
             res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=180)
-            steps.append(dict(step="create_venv", cmd=cmd, returncode=res.returncode, output=res.stdout[-500:]))
-            if res.returncode != 0:
-                return dict(ok=False, venv=str(venv_dir), steps=steps, error="创建虚拟环境失败")
+        steps.append(dict(step="create_venv", cmd=cmd, returncode=res.returncode, output=res.stdout[-500:]))
+        if res.returncode != 0:
+            return dict(ok=False, venv=str(venv_dir), steps=steps, error="创建虚拟环境失败")
 
     if not py_exe.is_file():
         return dict(ok=False, venv=str(venv_dir), steps=steps, error="虚拟环境缺少 Python 可执行文件")
 
-    if uv:
-        cmd = [uv, "pip", "install", "--python", str(py_exe), "-r", str(REQ_FILE)]
-        if with_excel:
-            cmd.append("openpyxl")
-    else:
-        cmd = [str(py_exe), "-m", "pip", "install", "-r", str(REQ_FILE)]
-        if with_excel:
-            cmd.append("openpyxl")
+    cmd = [uv, "pip", "install", "--python", str(py_exe)] if uv else [str(py_exe), "-m", "pip", "install"]
+    cmd.extend(["-r", str(REQ_FILE)])
+    if with_excel:
+        cmd.append("openpyxl")
     res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=300)
     steps.append(dict(step="install_packages", cmd=cmd, returncode=res.returncode, output=res.stdout[-800:]))
     if res.returncode != 0:
@@ -220,12 +186,11 @@ def verify_environment(py_exe=None):
             [py, "-B", "-X", "utf8", str(SCRIPT_DIR / "compliance_report.py"), str(docx_path), "--draft", str(draft_path)],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60,
         )
-        comp_ok = False
         try:
             comp_data = json.loads(r3.stdout)
-            comp_ok = comp_data["summary_counts"]["FAIL"] <= 1  # draft-only has uncached TOC
+            comp_ok = r3.returncode == 0 and comp_data["summary_counts"]["FAIL"] == 0
             checks["compliance_report"] = dict(ok=comp_ok, summary_counts=comp_data["summary_counts"])
-        except Exception:
+        except (ValueError, KeyError, TypeError):
             checks["compliance_report"] = dict(ok=False, output=r3.stdout[:400])
 
         # 5) Optional LibreOffice full pagination verification
@@ -239,7 +204,8 @@ def verify_environment(py_exe=None):
         else:
             checks["libreoffice_preview"] = dict(ok=None, skipped=True, reason="未检测到 LibreOffice 或 pypdfium2，已自动降级为 Tier 2（Word/WPS 中更新目录即可）")
 
-        all_ok = checks["build_docx"]["ok"] and checks["ooxml_validate"]["ok"] and (checks["libreoffice_preview"].get("ok") is not False)
+        all_ok = all(checks[k]["ok"] for k in ("build_docx", "ooxml_validate", "compliance_report"))
+        all_ok = all_ok and checks["libreoffice_preview"]["ok"] is not False
         return dict(ok=all_ok, python=py, tier=env_info["tier"], tier_label=env_info["tier_label"], checks=checks)
 
 
@@ -276,8 +242,8 @@ if __name__ == "__main__":
         target_py = inst["python"]
 
     if args.verify:
-        if not target_py and args.venv and _venv_python(args.venv).is_file():
-            target_py = str(_venv_python(args.venv))
+        if not target_py and args.venv and doctor.venv_python(args.venv).is_file():
+            target_py = str(doctor.venv_python(args.venv))
         ver = verify_environment(target_py)
         result["verify"] = ver
         print(json.dumps(result, ensure_ascii=False, indent=2))

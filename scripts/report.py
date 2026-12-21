@@ -12,7 +12,9 @@ from docx.oxml.ns import qn
 from docx.text.paragraph import Paragraph
 from PIL import Image, ImageOps
 import teacher, native
-from citation_tokens import NUMERIC, RICH_TOKEN, numbers
+from citation_tokens import NUMERIC, RICH_TOKEN, numbers, resolve_draft_ir
+
+LONG_TABLE_THRESHOLD=12
 
 NAMES={'cloud':'云计算与云开发','data':'数据结构与算法','program':'程序设计综合','image':'数字图像处理及应用','generic':'','teacher':''}
 MARGINS={'cloud':[2.5,2,2.4,2],'image':[2.5,2.5,3,2]}
@@ -33,12 +35,13 @@ def font(run,cn='宋体',size=12,b=False,latin='Times New Roman'):
     fs.set(qn('w:eastAsia'),cn)
     return run
 
-def fmt(p,align=Align.CENTER,line=1,before=0,after=0,keep=False):
+def fmt(p,align=Align.CENTER,line=1,before=0,after=0,keep=False,keep_together=False):
     p.alignment=align
     pf=p.paragraph_format
     pf.line_spacing=line
     pf.space_before=Pt(before);pf.space_after=Pt(after)
     pf.keep_with_next=keep;pf.widow_control=True
+    if keep_together:pf.keep_together=True
     prop=p._p.get_or_add_pPr()
     if prop.find(qn('w:snapToGrid')) is None:
         node=tag(prop,'snapToGrid',val='0')
@@ -101,7 +104,12 @@ def safe_pic(path):
 class Report:
     def __init__(self,data,root):
         self.rules=teacher.resolve(data)
-        self.d=data;self.base=Path(root).resolve();self.mode=data['profile'];self.meta=data.get('meta',{})
+        self.base=Path(root).resolve()
+        self.raw_d=data
+        opts_pre=self.rules if data.get('profile')=='teacher' else data
+        data, self.ir_meta = resolve_draft_ir(data, self.base, appendix_numbering=opts_pre.get('appendix_numbering','continuous'))
+        self.d=data;self.mode=data['profile'];self.meta=data.get('meta',{})
+        self.formula_records=[];self.formula_warnings=[];self.layout_adjustments=[];self.long_table_captions=set()
         self.title=data['title'].strip()
         if self.mode not in ('generic','teacher'):raise ValueError('公开版请使用 generic 或 teacher 配置')
         self.course=self.meta.get('course') or NAMES[self.mode]
@@ -111,7 +119,7 @@ class Report:
         if not self.title: raise ValueError('Missing title')
         self.citation_style=data.get('citation_style','numeric')
         if self.citation_style not in ('numeric','author-year'):raise ValueError('citation_style 仅支持 numeric 或 author-year')
-        self.doc=Document(); self.doc.core_properties.version="1.0.0"; self.break_next=False; self.entries=[]
+        self.doc=Document(); self.doc.core_properties.version="1.1.0"; self.break_next=False; self.entries=[]
         self.count={'figure':0,'table':0,'equation':0}
         self.app_count={'figure':0,'table':0,'equation':0}
         opts=self.rules if self.mode=='teacher' else data
@@ -140,6 +148,7 @@ class Report:
         self.cited=[]
         self.margins=opts.get('margins',MARGINS.get(self.mode,[3,2.5,3,2]))
         self.width=21-sum(self.margins[2:])
+        self.body_height=max(8.0,29.7-sum(self.margins[:2]))
         self.lines=1.5
         if self.mode=='teacher':self.doc.core_properties.identifier='course-design-paper:teacher'
         else:self.doc.core_properties.identifier='course-design-paper:'+self.mode
@@ -150,6 +159,7 @@ class Report:
         self.doc.core_properties.created=self.doc.core_properties.modified=datetime.now(timezone.utc)
         font(self.doc.styles['Normal'])
         self.doc.styles['Normal'].paragraph_format.space_after=Pt(0)
+        self.doc.styles['Normal'].paragraph_format.widow_control=True
         for level in range(1,4):
             name='TOC '+str(level)
             sty=self.doc.styles[name] if name in self.doc.styles else self.doc.styles.add_style(name,1)
@@ -159,13 +169,15 @@ class Report:
             font(sty,tst['cn'],tst['pt'],tst['bold'],tst['latin'])
             pf=sty.paragraph_format
             pf.line_spacing=Pt(tst['exact']) if 'exact' in tst else tst['multiple']
-            pf.left_indent=Pt((level-1)*18);pf.keep_together=True
+            pf.left_indent=Pt((level-1)*18);pf.keep_together=True;pf.widow_control=True
             pf.space_before=Pt(tst['before']);pf.space_after=Pt(tst['after'])
             pf.tab_stops.add_tab_stop(Cm(self.width-0.12),WD_TAB_ALIGNMENT.RIGHT,WD_TAB_LEADER.DOTS)
         code_style = self.doc.styles.add_style('ReportCode',1)
         code_style.base_style = self.doc.styles['Normal']
+        code_style.paragraph_format.widow_control=True
         base=self.doc.styles.add_style('ReportBody',1)
         base.base_style=self.doc.styles['Normal']
+        base.paragraph_format.widow_control=True
         tag(self.doc.settings.element,'updateFields',val='true')
         self.setup(self.doc.sections[0])
 
@@ -306,7 +318,7 @@ class Report:
                     native.link(p,sk,num,False,sz,cn,bold)
                     if k=='app_eq':text(p,')',sz,cn,bold,latin)
             elif part.startswith('{math:') and part.endswith('}'):
-                native.inline_math(p,part[6:-1])
+                native.inline_math(p,part[6:-1],strict=True,recorder=self.formula_records)
             elif re.fullmatch(r'\{(sup|sub|it):[^{}]+\}',part):
                 k,val=part[1:-1].split(':',1)
                 r=text(p,val,sz,cn,bold,latin)
@@ -338,7 +350,7 @@ class Report:
         size=12 if level>1 else 14
         a,b=[(12,6),(6,0),(3,0)][level-1]
         p=self.para(s,size,'宋体',True,style='Heading '+str(level),align=Align.LEFT,
-                    line=1.5,before=a,after=b,keep=True)
+                    line=1.5,before=a,after=b,keep=True,keep_together=True)
         if self.mode=='teacher':teacher.format_or_check(p,teacher.style(self.rules,'h'+str(level)))
         self.bookmark(p,s,level)
         return p
@@ -371,10 +383,14 @@ class Report:
             path=(self.base/e['file']).resolve()
             if not path.is_relative_to(self.base):raise ValueError('Keep figures inside the draft folder')
             pic,ratio=safe_pic(path)
-            w=min(self.width,float(e.get('width',14.5)),15/ratio)
-            p=self.para(keep=True);shape=p.add_run().add_picture(pic,width=Cm(w))
+            req_w=float(e.get('width',14.5))
+            max_h=float(e.get('max_height',min(15.0,max(6.0,self.body_height-4.5))))
+            w=min(self.width,req_w,max_h/ratio)
+            if w<req_w-0.05:
+                self.layout_adjustments.append(dict(kind='figure_auto_scale',ref=prefix+str(num),requested_cm=round(req_w,2),applied_cm=round(w,2),body_width_cm=round(self.width,2),max_height_cm=round(max_h,2)))
+            p=self.para(keep=True,keep_together=True);shape=p.add_run().add_picture(pic,width=Cm(w))
             shape._inline.docPr.set('descr',e[kind])
-        cap=self.para(before=3,after=3,keep=kind=='table' or bool(e.get('note')))
+        cap=self.para(before=3,after=3,keep=kind=='table' or bool(e.get('note')),keep_together=True)
         text(cap,prefix,10.5)
         native.seq(cap,seq_kind,num,10.5)
         self.rich(cap,'　'+e[kind],sz=10.5)
@@ -387,6 +403,12 @@ class Report:
             if not isinstance(rows,list) or len(rows)<2 or not isinstance(rows[0],list) or not rows[0]:raise ValueError('Invalid table')
             n=len(rows[0]);weights=e.get('widths',[1]*n)
             if len(weights)!=n or min(weights)<=0 or any(not isinstance(row,list) or len(row)!=n for row in rows):raise ValueError('Invalid table')
+            allow_split=e.get('allow_split')
+            if allow_split is None:
+                allow_split=bool(e.get('long_table')) or len(rows)>LONG_TABLE_THRESHOLD
+            if allow_split:
+                self.long_table_captions.add(prefix+str(num)+e[kind])
+                self.layout_adjustments.append(dict(kind='long_table_auto_split',ref=prefix+str(num),rows=len(rows),repeated_header=True))
             t=grid(self.doc,[self.width*w/sum(weights) for w in weights],len(rows))
             # Turn off conditional formatting. Never change an editor's gridline preference.
             prop=t._tbl.tblPr
@@ -411,6 +433,11 @@ class Report:
             for y,(r,values) in enumerate(zip(t.rows,rows)):
                 row_st=th_st if y==0 else tc_st
                 row_line=Pt(row_st['exact']) if 'exact' in row_st else row_st['multiple']
+                if allow_split:
+                    # Keep header row bound to row 1 (never orphan header); allow interior rows to split cleanly across pages with repeated tblHeader
+                    row_keep=(y==0) or (y==len(rows)-1 and bool(e.get('note')))
+                else:
+                    row_keep=y<len(rows)-1 or bool(e.get('note'))
                 for col_idx,(c,val) in enumerate(zip(r.cells,values)):
                     edges=tag(c._tc.get_or_add_tcPr(),'tcBorders')
                     if self.table_style=='three':
@@ -423,7 +450,7 @@ class Report:
                         border(edges,'tl2br tr2bl',0)
                     c.vertical_alignment=WD_CELL_VERTICAL_ALIGNMENT.TOP
                     al=align_map[col_aligns[col_idx]] if col_aligns else align_map[row_st['align']]
-                    p=fmt(c.paragraphs[0],al,line=row_line,before=row_st['before'],after=row_st['after'],keep=y<len(rows)-1 or bool(e.get('note')))
+                    p=fmt(c.paragraphs[0],al,line=row_line,before=row_st['before'],after=row_st['after'],keep=row_keep)
                     self.rich(p,str(val),sz=row_st['pt'],cn=row_st['cn'],bold=row_st['bold'],latin=row_st['latin'])
         if e.get('note'):
             nt_st=teacher.style(self.rules,'table_note')
@@ -469,16 +496,29 @@ class Report:
                 eq_num=self.count['equation']
                 eq_kind='Equation'
                 eq_pre='\t('
-            p=self.para(align=Align.LEFT,line=1.5)
+            p=self.para(align=Align.LEFT,line=1.5,keep_together=True)
             p.paragraph_format.tab_stops.add_tab_stop(Cm(self.width/2),WD_TAB_ALIGNMENT.CENTER)
             p.paragraph_format.tab_stops.add_tab_stop(Cm(self.width),WD_TAB_ALIGNMENT.RIGHT)
             p.add_run('\t');om=E('m:oMath');p._p.append(om)
-            if 'latex' in e:native.latex_to_omml(om,e['latex'])
-            elif 'math' in e:native.math(om,e['math'])
-            for token in e.get('equation',[]):
-                r=E('m:r');om.append(r);pr=E('m:rPr');r.append(pr)
-                st=E('m:sty');st.set(qn('m:val'),token[1]);pr.append(st)
-                t=E('m:t');t.text=token[0];r.append(t)
+            bm_name='cdp'+eq_kind+str(eq_num)
+            if 'latex' in e:
+                vchk=native.validate_latex(e['latex'],body_width_cm=self.width,display=True)
+                if not vchk['ok']:
+                    err=vchk['error']
+                    hint=f"（{err['fix_hint']}）" if err.get('fix_hint') else ''
+                    raise native.FormulaError(f"公式({eq_num})转换失败：{err['message']}{hint}",code=err['code'],tex=e['latex'],position=err.get('position'),fix_hint=err.get('fix_hint',''))
+                self.formula_warnings.extend(vchk['warnings'])
+                native.latex_to_omml(om,e['latex'],strict=True)
+                self.formula_records.append(dict(kind='display',format='latex',number=eq_num,label=e.get('label'),bookmark=bm_name,source=e['latex']))
+            elif 'math' in e:
+                native.math(om,e['math'])
+                self.formula_records.append(dict(kind='display',format='math_ast',number=eq_num,label=e.get('label'),bookmark=bm_name,source=json.dumps(e['math'],ensure_ascii=False)))
+            else:
+                for token in e.get('equation',[]):
+                    r=E('m:r');om.append(r);pr=E('m:rPr');r.append(pr)
+                    st=E('m:sty');st.set(qn('m:val'),token[1]);pr.append(st)
+                    t=E('m:t');t.text=token[0];r.append(t)
+                self.formula_records.append(dict(kind='display',format='equation_tokens',number=eq_num,label=e.get('label'),bookmark=bm_name,source=json.dumps(e.get('equation',[]),ensure_ascii=False)))
             text(p,eq_pre)
             native.seq(p,eq_kind,eq_num);text(p,')')
         elif e.get('page'):self.break_next=True
@@ -651,6 +691,8 @@ class Report:
                 if seg.strip():self.body(seg.strip())
         if self.citation_style=='numeric' and self.cited!=list(range(1,len(self.refs)+1)):raise ValueError('Citations must match references in order of first use')
         if self.toc:self.fill_toc(marker)
+        if self.formula_records:
+            native.write_formula_sources_part(self.doc,self.formula_records)
         return self.doc
 
 if __name__=='__main__':
@@ -661,10 +703,14 @@ if __name__=='__main__':
     draft=json.loads(a.draft.read_text('utf-8-sig'))
     if a.output.exists():ap.error('Output exists')
     if a.draft_only:
-        print('草稿，目录及页脚缓存未核对，不可直接交付。')
         draft.pop('pages',None);draft.pop('body_pages',None)
         buf=BytesIO();doc=Report(draft,a.draft.resolve().parent).build()
-        doc.core_properties.content_status='Draft'
+        if draft.get('stage')=='complete':
+            print('待分页复核稿（Tier 2 无 LibreOffice）：目录页码与分页缓存尚未自动回填，请在 Word / WPS 中更新整个目录并复核。')
+            doc.core_properties.content_status='DraftNoPagination'
+        else:
+            print('草稿：stage 未完成，须补证并审阅后再定稿。')
+            doc.core_properties.content_status='Draft'
         doc.save(buf)
         with a.output.open('xb') as fp:fp.write(buf.getvalue())
     else:

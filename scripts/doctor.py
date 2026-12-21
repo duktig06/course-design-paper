@@ -9,7 +9,7 @@ import shutil
 import sys
 
 
-def _find_soffice():
+def find_soffice():
     override = os.environ.get("SOFFICE")
     if override:
         resolved = shutil.which(override) or (override if Path(override).is_file() else None)
@@ -78,9 +78,16 @@ def _detect_cjk_fonts():
     return first, found
 
 
-def _detect_alt_pythons():
+def venv_python(base):
+    return Path(base) / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+
+def python_candidates(*, versioned_only=False):
+    names = ("python3.13", "python3.12", "python3.11", "python3.10")
+    if not versioned_only:
+        names += ("python3", "python")
     candidates = []
-    for name in ("python3.13", "python3.12", "python3.11", "python3.10", "python3", "python", "py"):
+    for name in names:
         hit = shutil.which(name)
         if hit and hit not in candidates:
             candidates.append(hit)
@@ -131,11 +138,12 @@ def inspect():
             packages[name] = version(name)
         except PackageNotFoundError:
             packages[name] = None
-    renderer, invalid_soffice = _find_soffice()
+    renderer, invalid_soffice = find_soffice()
     cjk_font, cjk_fonts = _detect_cjk_fonts()
     py_ok = sys.version_info >= (3, 10)
     node = shutil.which("node")
     uv = shutil.which("uv")
+    launcher = shutil.which("py")
     tier, tier_label, capabilities = _compute_tier(py_ok, packages, renderer, cjk_font, node)
     sys_name = platform.system()
     os_key = "macos" if sys_name == "Darwin" else ("windows" if sys_name == "Windows" else "linux")
@@ -159,7 +167,7 @@ def inspect():
         python_executable=sys.executable,
         python_supported=py_ok,
         in_venv=sys.prefix != sys.base_prefix,
-        alt_pythons=_detect_alt_pythons(),
+        alt_pythons=python_candidates() + ([launcher] if launcher else []),
         packages=packages,
         soffice=renderer,
         invalid_soffice=invalid_soffice,

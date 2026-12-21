@@ -12,12 +12,34 @@ W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
 MAX_ARCHIVE_BYTES = 250_000_000
 
 PROSE_RULES = [
-    ('空泛套话', re.compile(r'随着.{0,14}(?:快速发展|蓬勃发展|飞速发展|日新月异|不断进步)|在当今(?:数字化|信息化|大数据|人工智能|互联网)时代|众所周知|显而易见的是|不容忽视的是|不可否认|毋庸置疑|总而言之[，,]?\s*综上所述|为.{0,12}奠定了坚实基础|具有深远的(?:理论|现实)意义')),
-    ('非学术套词', re.compile(r'赋能|抓手|生态闭环|降本增效|全链路赋能|弯道超车|重塑格局|引领行业')),
+    (
+        '空泛套话',
+        re.compile(
+            r'随着.{0,14}(?:快速发展|蓬勃发展|飞速发展|迅猛发展|日新月异|不断进步)'
+            r'|在当今(?:数字化|信息化|大数据|人工智能|互联网)时代'
+            r'|在.{0,12}大背景下'
+            r'|已成为.{0,12}(?:关注|研究)的?热点'
+            r'|本[章节]将从以下.{0,8}(?:方面|维度|角度)展开'
+            r'|众所周知|显而易见的是|不容忽视的是|不可否认|毋庸置疑|不难发现'
+            r'|总而言之[，,]?\s*综上所述'
+            r'|为.{0,14}奠定了(?:坚实|良好)?基础'
+            r'|具有(?:深远|重要)的?(?:理论|实践|现实)(?:价值|意义)'
+            r'|呈现出.{0,10}(?:良好态势|蓬勃趋势)'
+            r'|起到.{0,8}关键作用'
+        ),
+    ),
+    ('非学术套词', re.compile(r'赋能|抓手|生态闭环|降本增效|全链路赋能|弯道超车|重塑格局|引领行业|深刻改变了|极大(?:地)?促进了')),
     ('过强断言', re.compile(r'首次提出|完美解决|彻底解决|绝对安全|绝对可靠|全部通过|显著提升|显著提高|大幅提升|极大提升|远优于|无懈可击|填补了.{0,10}空白')),
     ('口语或主观表述', re.compile(r'很不错|挺好的|非常方便|超级|搞定|大概就是|我觉得|我认为')),
+    ('模板递进句式', re.compile(r'不仅[^。！？\n]{2,24}而且[^。！？\n]{2,24}(?:更|还)')),
 ]
-AI_TRANSITIONS = re.compile(r'综上所述|值得注意的是|与此同时|总而言之|由此可见|显而易见|值得一提的是|换言之|此外[，,]')
+AI_TRANSITIONS = re.compile(r'综上所述|值得注意的是|与此同时|总而言之|由此可见|显而易见|值得一提的是|换言之|此外[，,]|总体而言|可以看出[，,]')
+META_LEAK_RE = re.compile(
+    r'\[证据[^\]]*\]|证据编号|对应评分项|评分表第\s*\d|【本节小结】|【AI辅助|（(?:来源|依据)[:：]'
+    r'|[✅❌⚠️✨📌🔍🚀💡📊📝]'
+)
+MD_LEAK_RE = re.compile(r'\*\*[^*\n]{2,30}\*\*|(?<!`)`[^`\n]{2,30}`(?!`)|^#{1,4}\s+\S')
+BOLD_LEAD_LIST_RE = re.compile(r'^(?:[（(]?[一二三四五六七八九十\d]+[）).、]|首先|其次|再次|最后|第一|第二|第三|第四)[^。！？\n]{0,16}[:：]')
 
 VARIANT_PAIRS = [
     ('登录', '登陆', '系统账号接入应统一用“登录”，勿与“登陆”混用'),
@@ -114,6 +136,11 @@ def _load_doc(path):
                 started = True
 
             in_scope = started and (not has_report_body or is_head or sname == 'ReportBody' or bool(re.match(r'^(?:图|表)\s*\d+', p.text.strip())))
+            partial_bold = False
+            if in_scope and not is_head and p.text.strip():
+                bold_chars = sum(len(r.text.strip()) for r in p.runs if r.text.strip() and r.bold)
+                total_chars = sum(len(r.text.strip()) for r in p.runs if r.text.strip())
+                partial_bold = 0 < bold_chars < total_chars
             paras.append(dict(
                 index=i,
                 text=p.text,
@@ -121,6 +148,8 @@ def _load_doc(path):
                 is_heading=is_head,
                 is_empty=not p.text.strip(),
                 in_scope=in_scope,
+                partial_bold=partial_bold,
+                is_docx=True,
             ))
     else:
         in_code = False
@@ -172,6 +201,8 @@ def check_manuscript(path, terms=None):
     fig_caps = []
     tab_caps = []
     word_units = 0
+    list_lead_streak = 0
+    partial_bold_paras = []
 
     for p in paras:
         raw_text = p['text']
@@ -232,6 +263,24 @@ def check_manuscript(path, terms=None):
         for tm_hit in AI_TRANSITIONS.findall(clean):
             transition_hits[tm_hit.rstrip('，,')] += 1
 
+        if META_LEAK_RE.search(text):
+            hygiene_issues.append(dict(paragraph=idx, kind='过程元信息泄漏', detail=text[:80]))
+        if p.get('is_docx') and MD_LEAK_RE.search(text):
+            hygiene_issues.append(dict(paragraph=idx, kind='Markdown标记残留', detail=text[:80]))
+        if p.get('partial_bold') and not re.match(r'^(?:摘\s*要|内容摘要|关键词|Key\s*words|Abstract|注[:：])', text, re.I):
+            partial_bold_paras.append(idx)
+        if BOLD_LEAD_LIST_RE.match(text):
+            list_lead_streak += 1
+            if list_lead_streak == 3:
+                prose_flags.append(dict(
+                    paragraph=idx,
+                    kind='机械清单体倾向',
+                    match=text[:24],
+                    detail='连续 3 段以上使用“序号/首先其次+冒号”列举，建议整合为连贯学术段落以降低模板感',
+                ))
+        else:
+            list_lead_streak = 0
+
         if re.match(r'^(?: {2,}|　{2,}|\t+)\S', raw_text):
             typography_issues.append(dict(paragraph=idx, kind='手工空格缩进', detail='段落开头使用空格或制表符缩进，应改为样式首行缩进'))
         if re.search(r'[\u4e00-\u9fff]\s*[,;:?!]\s*[\u4e00-\u9fff]', clean):
@@ -287,6 +336,13 @@ def check_manuscript(path, terms=None):
             kind='模板化过渡词偏密',
             counts=dict(transition_hits),
             detail=f'正文 {non_empty_body} 段出现 {total_transitions} 次常见总结/转折套词，建议用具体因果或数据关系衔接',
+        ))
+
+    if len(partial_bold_paras) >= 3:
+        prose_flags.append(dict(
+            paragraph=partial_bold_paras[0],
+            kind='正文异常局部加粗',
+            detail=f'共有 {len(partial_bold_paras)} 个普通正文段落含局部加粗（如第 {partial_bold_paras[:5]} 段），中文学术正文通常不应随意局部加粗',
         ))
 
     for label, caps in (('图', fig_caps), ('表', tab_caps)):

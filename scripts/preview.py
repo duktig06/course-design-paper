@@ -2,6 +2,7 @@
 import argparse,hashlib,json,os,re,shutil,subprocess,sys,tempfile
 from pathlib import Path
 import pypdfium2 as pdf
+from doctor import find_soffice
 from report import Report
 from audit import check,draft_digest
 from citation_tokens import plain_rich
@@ -9,25 +10,8 @@ from citation_tokens import plain_rich
 def tight(s):
     return re.sub(r'\s','',s)
 
-def find_soffice():
-    override=os.environ.get('SOFFICE')
-    if override:return shutil.which(override) or (override if Path(override).is_file() else None)
-    found=shutil.which('soffice') or shutil.which('libreoffice')
-    if found:return found
-    for candidate in (
-        '/Applications/LibreOffice.app/Contents/MacOS/soffice',
-        '/opt/homebrew/bin/soffice',
-        '/usr/local/bin/soffice',
-        '/usr/bin/soffice',
-        '/snap/bin/libreoffice',
-        'C:\\Program Files\\LibreOffice\\program\\soffice.exe',
-        'C:\\Program Files (x86)\\LibreOffice\\program\\soffice.exe',
-    ):
-        if Path(candidate).is_file():return candidate
-    return None
-
 def render(src,work):
-    exe=find_soffice()
+    exe, _ = find_soffice()
     if not exe:raise SystemExit('Install LibreOffice or set SOFFICE to its executable')
     env=os.environ.copy()
     if sys.platform=='darwin' and not env.get('FONTCONFIG_FILE'):
@@ -144,9 +128,52 @@ def check_rules(doc,report,stats,by_page):
         vertical=len(strokes)-horizontal
         stats['table_pages'][str(pos+1)]=dict(tables=len(captions),horizontal=horizontal,
                                                vertical=vertical,dashed=dashed)
-        if dashed or vertical or horizontal!=3*len(captions):
+        long_set={tight(c) for c in getattr(report,'long_table_captions',set())}
+        has_long=any(c in long_set for c in captions)
+        min_h=2*len(captions) if has_long else 3*len(captions)
+        max_h=3*len(captions)
+        if dashed or vertical or not (min_h<=horizontal<=max_h):
             stats['table_errors'].append(f'物理页{pos+1}三线表预览异常，{len(captions)}表、'
                 f'{horizontal}横线、{vertical}竖线、{dashed}虚线。检查跨页、线型或渲染器，并逐表放大复核')
+
+def inspect_page_layout(doc,report,stats,pages,footers):
+    """Detect stranded bottom headings, large bottom whitespace before exhibits, and widow lines."""
+    suggestions=[]
+    heading_set={tight(s) for _,s,_ in report.entries}
+    body_indices=sorted(footers)
+    body_bottom=report.margins[1]*72/2.54
+    body_top=842.0-report.margins[0]*72/2.54
+    body_span=max(100.0,body_top-body_bottom)
+    for idx_pos,phys_i in enumerate(body_indices):
+        lines=[ln.strip() for ln in pages[phys_i].splitlines() if ln.strip()]
+        if not lines:continue
+        if idx_pos<len(body_indices)-1:
+            last_line=tight(lines[-1])
+            if last_line in heading_set:
+                msg=f'物理页{phys_i+1}底部疑似孤立标题「{lines[-1][:30]}」，请核对标题与后续正文是否保持同页'
+                stats['review'].append(msg)
+                suggestions.append(dict(page=phys_i+1,kind='orphan_heading',message=msg,fix_hint='检查标题段 keep_with_next 并调整前后图宽'))
+            # Measure vertical empty gap at page bottom from PDF object bounds
+            page=doc[phys_i]
+            min_y=body_top
+            for obj in page.get_objects():
+                bounds=getattr(obj,'get_bounds',None) or getattr(obj,'get_pos',None)
+                if not bounds:continue
+                x,y,r,t=bounds()
+                if y>body_bottom+4 and t<body_top+4:
+                    if y<min_y:min_y=y
+            empty_ratio=(min_y-body_bottom)/body_span
+            next_i=body_indices[idx_pos+1]
+            next_page=doc[next_i]
+            next_has_img=any(o.type==pdf.raw.FPDF_PAGEOBJ_IMAGE for o in next_page.get_objects())
+            next_lines=[ln.strip() for ln in pages[next_i].splitlines() if ln.strip()]
+            next_starts_h1=bool(next_lines and tight(next_lines[0]) in heading_set)
+            if empty_ratio>0.38 and not next_starts_h1:
+                hint='减小下一页插图 width/max_height 或允许长表自动跨页（allow_split: true）以消除页尾大面积留白' if next_has_img else '核对是否存在超大不可拆分块或手工分页符，可适当调整图宽或拆分长表'
+                msg=f'物理页{phys_i+1}底部留白约占版心 {round(empty_ratio*100)}%，建议优化图宽或布局'
+                stats['review'].append(msg)
+                suggestions.append(dict(page=phys_i+1,kind='large_bottom_whitespace',empty_ratio=round(empty_ratio,2),next_page_has_image=next_has_img,message=msg,fix_hint=hint))
+    stats['layout_suggestions']=suggestions
 
 def verify_render(doc,report,stats,pages,footers):
     issues=stats['review']
@@ -182,11 +209,13 @@ def verify_render(doc,report,stats,pages,footers):
                     pos=found[0]
                     by_page.setdefault(pos,[]).append(cap)
                     page_tight=tight(pages[pos])
-                    if any(tight(plain_rich(str(v),short=False,appendix_numbering=app_num)) not in page_tight
+                    is_long=cap in {tight(c) for c in getattr(report,'long_table_captions',set())}
+                    if not is_long and any(tight(plain_rich(str(v),short=False,appendix_numbering=app_num)) not in page_tight
                            for row in e['rows'] for v in row if '{math:' not in str(v)):
                         issues.append('表格跨页或内容未完整提取 '+cap)
     if report.table_style=='three':check_rules(doc,report,stats,by_page)
     elif by_page:issues.append('按教师表格样式放大复核实际边框和跨页 '+report.table_style)
+    inspect_page_layout(doc,report,stats,pages,footers)
 
 def paginate(writer,folder,images=True):
     folder=folder.resolve();folder.mkdir(parents=True,exist_ok=False)
@@ -211,9 +240,12 @@ def paginate(writer,folder,images=True):
                 stats['entries']=[dict(title=s,level=l,page=stats['pages'][str(n)])
                                   for n,s,l in report.entries if report.toc and l<=report.depth]
                 stats['document_sha256']=hashlib.sha256(f.read_bytes()).hexdigest()
-                stats['draft_sha256']=draft_digest(report.d)
-                audit=check(f,report.d,stats,base_dir=report.base)
+                raw_draft=getattr(report,'raw_d',report.d)
+                stats['draft_sha256']=draft_digest(raw_draft)
+                audit=check(f,raw_draft,stats,base_dir=report.base)
                 stats['source_hashes'] = {k:v['sha256'] for k,v in audit['evidence']['verified_local'].items()}
+                stats['binding_hashes'] = {k:v['sha256'] for k,v in audit['evidence'].get('verified_bindings',{}).items()}
+                stats['layout_adjustments'] = getattr(report,'layout_adjustments',[])
                 (folder/'audit.json').write_text(json.dumps(audit,ensure_ascii=False,indent=2),'utf-8')
                 stats['body_units']=audit['body']['units']
                 stats['errors']=audit['errors']

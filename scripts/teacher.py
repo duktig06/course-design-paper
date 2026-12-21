@@ -75,6 +75,81 @@ def normalize_header(v):
         out[k]=val
     return out
 
+def _validate_rule_entry(k, v):
+    need(k in OPTIONS, '生成器不支持 ' + k + '，请使用模板副本或专用脚本并核查')
+    if k == 'header':
+        v = normalize_header(v)
+    if k in FLAGS:
+        need(type(v) == bool, k + ' 需为布尔值')
+    if k in RANGES:
+        need(isinstance(v, list) and len(v) == 2 and any(x is not None for x in v) and
+             all(x is None or type(x) == int and x >= 0 for x in v) and
+             (None in v or v[0] <= v[1]), '范围有误 ' + k)
+    if k == 'table_style':
+        need(v in ('three', 'grid', 'none'), '表格样式不支持')
+    if k == 'toc_depth':
+        need(type(v) == int and 1 <= v <= 3, '目录层级须在1到3内')
+    if k == 'margins':
+        need(isinstance(v, list) and len(v) == 4 and all(number(x) and x > 0 for x in v)
+             and sum(v[:2]) < 29.7 and sum(v[2:]) < 21, '页边距设置有误')
+    if k in ('chapters', 'required', 'forbidden', 'require_front_pages'):
+        need(isinstance(v, list) and v and all(string(x) for x in v), k + ' 需为文字列表')
+    if k == 'score_total':
+        need(number(v), '分值总额无效')
+    if k == 'abstract_layout':
+        need(v in ('inline', 'separate'), 'abstract_layout 仅支持 inline 或 separate')
+    if k == 'abstract_page_num':
+        need(v in ('none', 'roman', 'lower_roman'), 'abstract_page_num 仅支持 none/roman/lower_roman')
+    if k == 'toc_page_num':
+        need(v in ('none', 'roman_restart', 'roman_continue', 'lower_roman_restart', 'lower_roman_continue'),
+             'toc_page_num 仅支持 none/roman_restart/roman_continue/lower_roman_restart/lower_roman_continue')
+    if k in ('abstract_heading', 'abstract_en_heading'):
+        need(string(v), k + ' 需为非空文字')
+    if k == 'keywords_layout':
+        need(v in ('inline', 'block'), 'keywords_layout 仅支持 inline 或 block')
+    if k == 'appendix_numbering':
+        need(v in ('continuous', 'prefix', 'alpha'), 'appendix_numbering 仅支持 continuous/prefix/alpha')
+    if k == 'footnote_fmt':
+        need(v in ('decimal', 'circled'), 'footnote_fmt 仅支持 decimal 或 circled')
+    if k == 'footnote_restart':
+        need(v in ('eachPage', 'continuous'), 'footnote_restart 仅支持 eachPage 或 continuous')
+    if k in STYLES:
+        need(isinstance(v, dict) and v and not set(v) - STYLE_KEYS, k + ' 含未支持的格式')
+        need(not ('multiple' in v and 'exact' in v), '倍数和固定行距不能并用')
+        for key, x in v.items():
+            ok = (string(x) if key in ('cn', 'latin') else type(x) == bool if key == 'bold' else
+                  x in ALIGN if key == 'align' else number(x) and (key in ('indent', 'before', 'after') or x > 0))
+            need(ok, '样式值无效 ' + k + '.' + key)
+    return v
+
+
+def merge_rules(base_rules, child_rules):
+    """Deep-merge child rule overrides on top of inherited preset rules."""
+    merged = dict(base_rules)
+    for k, v in child_rules.items():
+        if k in STYLES and isinstance(merged.get(k), dict) and isinstance(v, dict):
+            st = dict(merged[k])
+            if 'exact' in v:
+                st.pop('multiple', None)
+            elif 'multiple' in v:
+                st.pop('exact', None)
+            st.update(v)
+            merged[k] = st
+        else:
+            merged[k] = v
+    # Clean up inherited dependent keys when a child explicitly disables toc or abstract
+    if child_rules.get('toc') is False:
+        if 'toc_depth' not in child_rules:
+            merged.pop('toc_depth', None)
+        if 'toc_page_num' not in child_rules:
+            merged.pop('toc_page_num', None)
+    if child_rules.get('abstract') is False:
+        for ak in ('abstract_words', 'abstract_en_words', 'keywords', 'abstract_layout', 'abstract_page_num'):
+            if ak not in child_rules:
+                merged.pop(ak, None)
+    return merged
+
+
 def resolve(d):
     need('hutb' not in d,'旧版校版字段 hutb 已升级为格式预设，请使用 init_draft.py --preset hutb-thesis 或 teacher.rules 配置')
     if d.get('profile')!='teacher':
@@ -83,49 +158,36 @@ def resolve(d):
     need(not set(d).intersection({'toc','toc_depth','show_total','margins','body_target','target_reason'}),
          '请把篇幅、目录、页边距等统一写在 teacher.rules 中，避免重复设置')
     spec=d.get('teacher',{})
-    need(isinstance(spec,dict) and not set(spec)-{'rules','criteria','unresolved','decisions','spec_meta'},'teacher 含未支持字段，请按原模板处理')
+    need(isinstance(spec,dict) and not set(spec)-{'rules','criteria','unresolved','decisions','spec_meta','extends'},'teacher 含未支持字段，请按原模板处理')
     if 'spec_meta' in spec:
         need(isinstance(spec['spec_meta'],dict),'teacher.spec_meta 需为对象')
     need(isinstance(spec.get('rules'),list) and isinstance(spec.get('criteria'),list),'缺少规则或验收清单')
     need(spec['criteria'],'请记录评分项，未给评分表时请记录任务书验收项')
     need(not spec.get('unresolved'),'还有未解决的关键冲突或未读资料，请先处理')
-    result={}
+
+    inherited={}
+    extends=spec.get('extends')
+    if extends is not None:
+        ext_list=[extends] if isinstance(extends,str) else list(extends) if isinstance(extends,list) else None
+        need(bool(ext_list) and all(string(x) for x in ext_list),'teacher.extends 需为预设 ID 字符串或非空数组')
+        import presets as _presets
+        for pid in ext_list:
+            preset_obj=_presets.get_preset(pid.strip())
+            layer={}
+            for pr in preset_obj['rules']:
+                for pk,pv in pr['set'].items():
+                    layer[pk]=_validate_rule_entry(pk,pv)
+            inherited=merge_rules(inherited,layer)
+
+    child={}
     for rule in spec['rules']:
         need(set(rule)=={'source','set'} and string(rule['source']) and isinstance(rule['set'],dict) and rule['set'],'每组规则需注明来源和设置')
         for k,v in rule['set'].items():
-            need(k in OPTIONS,'生成器不支持 '+k+'，请使用模板副本或专用脚本并核查')
-            if k=='header':
-                v=normalize_header(v)
-            need(k not in result or result[k]==v,'存在相互冲突的规则 '+k+'，须核实依据')
-            if k in FLAGS:need(type(v)==bool,k+' 需为布尔值')
-            if k in RANGES:
-                need(isinstance(v,list) and len(v)==2 and any(x is not None for x in v) and
-                     all(x is None or type(x)==int and x>=0 for x in v) and
-                     (None in v or v[0]<=v[1]),'范围有误 '+k)
-            if k=='table_style':need(v in ('three','grid','none'),'表格样式不支持')
-            if k=='toc_depth':need(type(v)==int and 1<=v<=3,'目录层级须在1到3内')
-            if k=='margins':
-                need(isinstance(v,list) and len(v)==4 and all(number(x) and x>0 for x in v)
-                     and sum(v[:2])<29.7 and sum(v[2:])<21,'页边距设置有误')
-            if k in ('chapters','required','forbidden','require_front_pages'):
-                need(isinstance(v,list) and v and all(string(x) for x in v),k+' 需为文字列表')
-            if k=='score_total':need(number(v),'分值总额无效')
-            if k=='abstract_layout':need(v in ('inline','separate'),'abstract_layout 仅支持 inline 或 separate')
-            if k=='abstract_page_num':need(v in ('none','roman','lower_roman'),'abstract_page_num 仅支持 none/roman/lower_roman')
-            if k=='toc_page_num':need(v in ('none','roman_restart','roman_continue','lower_roman_restart','lower_roman_continue'),'toc_page_num 仅支持 none/roman_restart/roman_continue/lower_roman_restart/lower_roman_continue')
-            if k in ('abstract_heading','abstract_en_heading'):need(string(v),k+' 需为非空文字')
-            if k=='keywords_layout':need(v in ('inline','block'),'keywords_layout 仅支持 inline 或 block')
-            if k=='appendix_numbering':need(v in ('continuous','prefix','alpha'),'appendix_numbering 仅支持 continuous/prefix/alpha')
-            if k=='footnote_fmt':need(v in ('decimal','circled'),'footnote_fmt 仅支持 decimal 或 circled')
-            if k=='footnote_restart':need(v in ('eachPage','continuous'),'footnote_restart 仅支持 eachPage 或 continuous')
-            if k in STYLES:
-                need(isinstance(v,dict) and v and not set(v)-STYLE_KEYS,k+' 含未支持的格式')
-                need(not ('multiple' in v and 'exact' in v),'倍数和固定行距不能并用')
-                for key,x in v.items():
-                    ok=(string(x) if key in ('cn','latin') else type(x)==bool if key=='bold' else
-                        x in ALIGN if key=='align' else number(x) and (key in ('indent','before','after') or x>0))
-                    need(ok,'样式值无效 '+k+'.'+key)
-            result[k]=v
+            v=_validate_rule_entry(k,v)
+            need(k not in child or child[k]==v,'存在相互冲突的规则 '+k+'，须核实依据')
+            child[k]=v
+
+    result=merge_rules(inherited,child) if inherited else child
     need(not set(result.get('required',[])) & set(result.get('forbidden',[])),'同一文字被要求同时包含和禁止')
     if result.get('abstract') is False:
         need(not any(result.get(k,[0])[0] for k in ('abstract_words','abstract_en_words','keywords')),'摘要要求矛盾')
