@@ -15,7 +15,7 @@ FILES = (
     'SKILL.md', 'README.md', '使用说明.md', '网页AI通用提示词.md', 'LICENSE', 'SECURITY.md',
     'CONTRIBUTING.md', 'CHANGELOG.md',
     'agents/openai.yaml', 'examples/quickstart.md', 'examples/complete.json',
-    'examples/验收报告.md', 'examples/preview.png', 'scripts/requirements.txt',
+    'examples/验收报告.md', 'examples/preview.png', 'examples/banner.jpg', 'scripts/requirements.txt',
     'scripts/capture.cjs',
     *(f'references/{name}.md' for name in
       'citation evidence presets quality runtime teacher tools workbench writing'.split()),
@@ -48,7 +48,7 @@ def build():
             if src.resolve() != src or not src.is_file():
                 raise ValueError(f'Expected a regular file at {rel}')
             data = src.read_bytes()
-            if src.suffix != '.png':
+            if src.suffix.lower() not in ('.png', '.jpg', '.jpeg'):
                 body = src.read_text(encoding='utf-8')
                 data = body.encode('utf-8')
             if rel.endswith('.py'):

@@ -1,56 +1,83 @@
+<div align="center">
+
+<img src="examples/banner.jpg" alt="课设与论文助手 — Word 排版 · 引文核对 · 格式验收" width="100%" />
+
+<br />
+
 # 课设与论文助手（course-design-paper）
 
-[![跨平台检查](https://github.com/duktig06/course-design-paper/actions/workflows/ci.yml/badge.svg)](https://github.com/duktig06/course-design-paper/actions/workflows/ci.yml) [![最新版本](https://img.shields.io/github/v/release/duktig06/course-design-paper)](https://github.com/duktig06/course-design-paper/releases/latest) · Python 3.10+ · [MIT](LICENSE)
+**把中文课设与论文从「反复调格式、担心漏引胡编」，变成「可核查、可编辑、逐项验收」的工程化工作流。**
 
-**面向中文课程设计、实验报告、学年论文与本科/研究生学位论文的 Agent Skill 与自动化 Word 排版质检工具链。**
+[![跨平台检查](https://github.com/duktig06/course-design-paper/actions/workflows/ci.yml/badge.svg)](https://github.com/duktig06/course-design-paper/actions/workflows/ci.yml)
+[![最新版本](https://img.shields.io/github/v/release/duktig06/course-design-paper?style=flat-square&color=0f2942)](https://github.com/duktig06/course-design-paper/releases/latest)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](references/runtime.md)
+[![Agent Skills](https://img.shields.io/badge/Agent_Skills-Codex_%7C_Claude_%7C_Cursor_%7C_Antigravity-c84b31?style=flat-square)](SKILL.md)
+[![License: MIT](https://img.shields.io/badge/License-MIT-2ea44f?style=flat-square)](LICENSE)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)](CONTRIBUTING.md)
 
-它不只帮你起草或润色正文，而是把**选题论证、证据核查、GB/T 7714 引文对账、高校 Word 模板适配、导师批注原生修订、分页渲染与逐项格式验收**串成一条可核查的工作流——把 Markdown 或结构化草稿生成真正可编辑的规范 Word 文档，并给出清清楚楚的 `验收报告.md`，让你一眼看清哪些已达标、哪些未通过、哪些还需人工复核。
+[下载 v1.0.0 安装包](https://github.com/duktig06/course-design-paper/releases/download/v1.0.0/course-design-paper-v1.0.0.zip) ·
+[痛点对比](#为什么用这个-skill) ·
+[工作流架构](#工作流与三层架构) ·
+[实测效果](#实测效果预览) ·
+[快速开始](#快速开始) ·
+[提问模板](#在-agent-中怎么用高频提问模板) ·
+[命令速查](#常用命令速查) ·
+[完整说明](使用说明.md)
 
-[下载 v1.0.0 安装包](https://github.com/duktig06/course-design-paper/releases/download/v1.0.0/course-design-paper-v1.0.0.zip) · [完整使用说明](使用说明.md) · [网页 AI 通用提示词](网页AI通用提示词.md) · [参与贡献](CONTRIBUTING.md) · [反馈问题](https://github.com/duktig06/course-design-paper/issues/new/choose)
-
----
-
-## 为什么使用这个 Skill？（核心优势）
-
-相比直接让通用 AI「帮我写一篇论文」，本 Skill 专门针对中文学术写作与高校排版最容易踩坑的环节做了工程化约束：
-
-1. **先核对证据，再允许定稿（Fail-Closed 防胡编拦截）**
-   - 明确区分原文摘录、用户记录、源码实测、数学推导与计划内容，拒绝凭空编造实验数据、问卷样本、访谈引语或不存在的文献。
-   - 当论点缺少可定位依据、存在未解警告或未完成分页检查时，构建流水线会自动拦截定稿，仅输出待核验的 `draft.docx` 并给出逐条 `blocking_errors` 与修复建议。
-2. **真正可编辑的规范中文 Word，告别反复调格式**
-   - 原生生成**开放式三线表**（自动清除内部网格线与边框干扰，支持表注）、**Word 原生可编辑 OMML 公式**（直接把常见 LaTeX 语法转为 Word 公式，无需 Pandoc）、**多节独立页码**（中英文摘要罗马数字、目录独立节、正文 `PAGE`/`SECTIONPAGES` 从 1 起、附录 `图A-1`/`表A-1` 独立编号）、**按页圈码脚注**以及 **Word 自动目录与图表交叉引用域（SEQ / REF）**。
-3. **三层解耦架构：适配任意高校，同时守住合规与隐私**
-   - **第 1 层 · 通用论文引擎**：写作规范、引文审计、公式图表、Word 构建与质量检查。
-   - **第 2 层 · 公开格式规则预设**：内置国标通用与高校公开版式预设（`gb-thesis`、`hutb-*`），并支持运行 `extract` 从你自己的任意高校 `.docx` 模板中一键提取页边距、字体、行距、页眉与目录规则。
-   - **第 3 层 · 用户自备素材**：支持 `--keep-front` / `--keep-back` 将学校官方封面、诚信声明、版权授权书与末页评审表原样保留到新副本中（只读原模板、自动重映射图片关系并做 OOXML 校验）。公开仓库绝不夹带任何校徽、学校原表或个人隐私文件。
-4. **GB/T 7714 双向引文对账 + 导师批注原生修订闭环**
-   - 同时支持 **GB/T 7714-2015 / 2025** 及顺序编码制 / 著者-出版年制，自动检查孤立引文、未引文献、首次出现乱序、重复条目与格式缺漏；支持直接导入 Zotero / EndNote / CNKI / 万方导出的 `.bib` / `.ris` / `.enw` / `.txt` / `.json`。
-   - 按导师意见改稿时，**原件始终只读**，在副本中写入 **Word 原生修订痕迹（Track Changes）**、审阅批注并输出 Markdown **修改对照表**；定稿前再一键清理已解决批注、接受修订并脱敏作者/图片 EXIF 元数据。
-5. **逐项格式验收报告，所见即所查**
-   - 每次构建自动产出 `验收报告.md`，将格式要求与实测结果放在同一张表中逐项比对，明示 `PASS / FAIL / MANUAL`（如封面签署页、最终打印预览等需人工复核项）。
-   - 配好 LibreOffice 与中文字体后，自动执行多轮分页渲染、回填真实目录页码，并导出 `check.pdf` 与逐页 PNG 预览图。
-6. **跨端兼容与 4 级平滑降级（Tier 0–3）**
-   - 统一通过纯标准库入口 `scripts/run.py` 自动定位独立 `.venv` / Python 3.10+ 并强制 UTF-8，避免 Windows GBK 乱码与环境冲突。
-   - 无论你是用本地全能 Agent、轻量命令行，还是完全不能装软件的网页 AI，都会按环境自动分层启用能力，绝不因为缺某个软件而中断写作。
+</div>
 
 ---
 
-## 主要功能：这个 Skill 能帮你做什么？
+## 为什么用这个 Skill？
 
-| 阶段 / 场景 | 核心能力 | 对应工具与文档 |
+直接让通用 AI「帮我写一篇论文」，往往会遇到**瞎编文献、Word 格式崩坏、三线表带虚线、目录页码对不上、导师批注改乱原文**等问题。本 Skill 把中文学术写作与高校排版拆解成可独立运行、可自动验收的工程流水线：
+
+| 常见痛点 | 普通 AI 对话 | 课设与论文助手（本 Skill） |
 | --- | --- | --- |
-| **选题、开题与提纲** | 收窄宽泛题目到可验证对象、变量与研究缺口；生成任务拆解、评分项映射表与空数据采集表，不编造预期结果 | [文种与方法](references/writing.md) |
-| **文献综述与题录导入** | 按争议焦点与方法流派组织综述；一键导入 `.bib` / `.ris` / `.enw` / CNKI RefWorks `.txt` / CSL `.json` 并生成待核读文献骨架 | `run.py cite import` · [引文规范](references/citation.md) |
-| **引文核验与证据盘点** | GB/T 7714 双向对账、本地 PDF/DOCX/MD 原句精确定位、工程源码与 Jupyter Notebook 输出索引；经授权可联网核验 Crossref DOI / OpenAlex 题名 | `run.py cite audit` · `scripts/evidence.py` |
-| **Word 自动化排版** | Markdown 一键导入或按模板初始化草稿，自动生成含三线表、原生 OMML 公式、300-DPI 架构图/学术对比图、多节页码与自动目录的可编辑 `.docx` | `run.py init` · `run.py build` · `scripts/diagram.py` · [生成接口](references/tools.md) |
-| **高校模板提取与封面融合** | 从本校空白 `.docx` 模板提取版式规则，并在新副本中无损保留学校官方封面、诚信声明、版权授权书与末页空白评审表 | `run.py extract` · `run.py build --template ... --keep-front --keep-back` · [高校预设](references/presets.md) |
-| **导师批注改稿与文风体检** | 扫描 Word 批注线程与高亮选区，生成带原生修订痕迹的副本与修改对照表；自动排查空泛套话、标点坏味、术语大小写不统一与隐私残留 | `run.py template` · `run.py manuscript` · [专项工具](references/workbench.md) |
-| **万字长稿分章续写** | 独立工作区管理章节进度、锁定已核实章节、全局锁定术语表与关键指标数值，防止跨会话续写前后数字打架 | `run.py session` · [专项工具](references/workbench.md) |
-| **综合质检、验收与答辩** | 串联 OOXML 校验、证据审计、引文对账、文风体检与格式逐项对比，生成 `验收报告.md`；按答辩时长提炼核心问题、方案取舍与页码定位 | `run.py check` · `run.py compliance` · [验收要求](references/quality.md) |
+| **编造数据与文献** | 容易生成不存在的 DOI、假页码或无依据结论 | **Fail-Closed 证据拦截**：论点须绑定原文摘录、源码或实测记录，缺依据自动拦截定稿 |
+| **Word 排版返工** | 只给纯文本或假格式，三线表、公式、页眉全靠手调 | **原生可编辑 `.docx`**：真三线表、LaTeX 转原生 OMML 公式、多节罗马/阿拉伯页码、圈码脚注、自动目录域 |
+| **学校模板与封面** | 不敢套用校徽原表，或直接覆盖破坏原封面 | **三层解耦架构**：一键 `extract` 提取任意高校模板格式，并用 `--keep-front`/`--keep-back` 无损保留学校原封面与评审表 |
+| **GB/T 7714 引文对账** | 改稿后正文编号和文末参考文献经常对不上 | **双向自动对账**：支持 GB/T 7714-2015/2025、顺序编码与著者-出版年制，自动揪出漏引、多引、乱序与重复条目 |
+| **按导师批注改稿** | 直接覆盖原稿，看不出改了哪里、哪些待补材料 | **原生修订闭环**：原件只读，在副本中写入 Word `<w:del>`/`<w:ins>` 修订痕迹与批注，同步输出 Markdown 修改对照表 |
+| **交稿前心里没底** | 不知道还差哪条格式规范没达标 | **逐项 `验收报告.md`**：自动比对规范要求与实测结果，明确标注 `PASS / FAIL / MANUAL`；配 LibreOffice 可渲染 PDF 与逐页预览 |
 
-### 实测效果预览
+> [!TIP]
+> **零门槛平滑降级（Tier 0–3）**：没有 Python 或不想装软件？直接复制 [网页 AI 通用提示词](网页AI通用提示词.md) 就能在豆包 / DeepSeek / Kimi / ChatGPT 网页版按 Tier 0 产出规范大纲、证据清单与手工排版步骤；有本地 Agent 与 Python 时自动解锁完整 Word 自动化与分页验收。
 
-同样三条记录，按文件名或按内容去重，最后都剩两条，保留下来的记录相同吗？[完整样例](examples/complete.json)把输入、比较规则和推导依据写在一起。生成的 Word 用一张三线表说明差别，验收报告则逐项核查表格、正文、目录和页码：
+---
+
+## 工作流与三层架构
+
+本仓库严格遵循**通用引擎 / 公开格式规则 / 用户自备素材**三层解耦设计，公开包绝不包含任何校徽、学校原表或个人隐私文件：
+
+```mermaid
+flowchart LR
+    A["输入材料<br/>任务书 / Markdown / 高校模板"] --> B["内容与规范核查<br/>证据绑定 · GB/T 7714 对账 · 文风体检"]
+    B --> C["Word 引擎与规则层<br/>内置预设 / extract 提取规则<br/>三线表 · OMML 公式 · 多节页码"]
+    C --> D["用户素材无损融合<br/>--keep-front 原封面/声明页<br/>--keep-back 末页评审表"]
+    D --> E{"质量门禁<br/>check_all + 分页渲染"}
+    E -->|全部通过| F["交付 report.docx<br/>+ check.pdf + 验收报告.md"]
+    E -->|缺证据或待复核| G["拦截定稿：draft.docx<br/>+ blocking_errors 修复清单"]
+```
+
+### 核心功能一览
+
+| 阶段 / 场景 | 本 Skill 能帮你做什么 | 对应工具与参考 |
+| --- | --- | --- |
+| **选题与开题** | 收窄宽泛题目到可验证对象、变量与研究缺口；生成评分映射表与空数据采集表，绝不编造预期数据 | [文种与方法](references/writing.md) |
+| **文献综述与题录导入** | 按争议焦点与方法流派组织综述；一键导入 Zotero / EndNote / CNKI / 万方的 `.bib` / `.ris` / `.enw` / `.txt` / `.json` | `run.py cite import` · [引文规范](references/citation.md) |
+| **引文核验与证据盘点** | GB/T 7714 双向对账、本地 PDF/DOCX/MD 原句定位、源码与 Jupyter Notebook 索引；经授权可联网核验 Crossref / OpenAlex | `run.py cite audit` · `scripts/evidence.py` |
+| **Word 自动化排版** | Markdown 导入或脚手架初始化，自动输出含三线表、原生 OMML 公式、300-DPI 架构图/统计图与自动目录的可编辑 `.docx` | `run.py init` · `run.py build` · [生成接口](references/tools.md) |
+| **高校模板提取与融合** | 从任意高校空白 `.docx` 模板提取页边距、字体、行距、页眉与目录规则；原样保留学校官方封面、声明页与末页评审表 | `run.py extract` · [高校预设](references/presets.md) |
+| **导师批注与文风体检** | 扫描批注线程与高亮选区，在副本写入原生 Word 修订痕迹与修改对照表；排查公文套话、标点坏味、术语不统一与隐私残留 | `run.py template` · `run.py manuscript` · [专项工具](references/workbench.md) |
+| **万字长稿跨会话续写** | 独立工作区管理章节进度、锁定已核实章节、全局锁定术语表与关键指标数值，防止跨会话续写前后数字打架 | `run.py session` · [专项工具](references/workbench.md) |
+| **答辩准备与逐项验收** | 串联 OOXML 校验、证据审计、引文对账与格式对比，输出 `验收报告.md`；按答辩时长提炼核心取舍与可查页码 | `run.py check` · `run.py compliance` · [验收要求](references/quality.md) |
+
+---
+
+## 实测效果预览
+
+以仓库自带的合成样例 [examples/complete.json](examples/complete.json) 为例：同样三条记录，按文件名去重与按内容去重最后都剩两条，保留下来的记录相同吗？工具将输入、规则与推导依据整理为带三线表的 Word 正文，并同步输出逐项验收报告：
 
 <table>
 <tr><th width="52%">Word 正文实测预览</th><th>验收报告摘录</th></tr>
@@ -63,9 +90,9 @@
 | --- | --- |
 | 纸张 | A4 |
 | 正文 | 12 pt，1.5 倍行距 |
-| 表格 | 三线表 |
-| 目录 | 3 个条目与页码相符 |
-| 自动检查 | 10 项通过，0 项未通过 |
+| 表格 | 三线表（无多余横线/虚线） |
+| 目录 | 3 个条目与页码完全相符 |
+| 自动检查 | **10 项通过，0 项未通过** |
 | 人工复核 | 封面 |
 
 [查看完整验收报告](examples/验收报告.md)
@@ -73,120 +100,113 @@
 </td></tr>
 </table>
 
+> [!IMPORTANT]
+> **体验防胡编拦截**：仓库还提供了一份纯正文样例 [examples/quickstart.md](examples/quickstart.md)。当你直接导入它并执行构建时，因为缺少论点与依据绑定，工具会返回 `ok: false`、只产出 `draft.docx`，并列出具体 `blocking_errors`——这是本工具的刻意设计，防止未经核验的初稿被误当作终稿交付。
+
 ---
 
-## 详细使用说明
+## 快速开始
 
-### 第一步：安装 Skill（三种方式任选）
+### 1. 选择安装方式
 
-#### 方式 1：在本地 Agent 客户端中使用（推荐，支持完整 Word 自动化）
+#### 方式 A：本地 Agent 客户端（推荐，支持完整 Word 自动化）
 
-1. 前往 [Releases](https://github.com/duktig06/course-design-paper/releases/latest) 下载 `course-design-paper-v1.0.0.zip`（建议用系统自带图形解压工具解压，避免部分旧版命令行 `unzip` 无法正确显示中文文件名）。
-2. 将解压得到的完整 `course-design-paper` 文件夹放入对应客户端的技能目录（若已有同名目录请先备份），确认 `SKILL.md` 位于其根目录：
+下载 [Release v1.0.0 安装包](https://github.com/duktig06/course-design-paper/releases/download/v1.0.0/course-design-paper-v1.0.0.zip)（建议用系统自带图形解压工具解压，避免部分旧版命令行 `unzip` 无法正确显示中文文件名），将完整的 `course-design-paper` 文件夹放入对应技能目录（已有同名版本请先备份）：
 
 | 客户端 | 推荐技能目录 | 调用方式 |
 | --- | --- | --- |
 | **Codex / Antigravity** | `~/.agents/skills/course-design-paper/` | 输入 `$course-design-paper ...` 或直接提问 |
 | **Claude Code** | `~/.claude/skills/course-design-paper/` | 输入 `/course-design-paper ...` 或直接提问 |
-| **Cursor** | `.cursor/skills/course-design-paper/` | 对话中提及该技能或直接指定 `SKILL.md` |
-| **Cline / Roo Code / 其他 Agent** | 对应技能或规则根目录下的 `course-design-paper/` | 开启新会话并在首轮指明 `SKILL.md` 路径 |
+| **Cursor** | `.cursor/skills/course-design-paper/` | 对话中提及技能或指定 `SKILL.md` |
+| **Cline / Roo Code / 其他 Agent** | 对应技能根目录下的 `course-design-paper/` | 开启新会话并在首轮指明 `SKILL.md` 路径 |
 
-#### 方式 2：在网页 AI 中零安装使用（豆包 / DeepSeek / Kimi / ChatGPT 网页版等）
+#### 方式 B：网页 AI 零安装试用
 
-无需安装 Python 或任何软件，直接复制仓库根目录的 [网页AI通用提示词.md](网页AI通用提示词.md)，再附上你已脱敏的任务书、评分表或初稿即可使用。可稳定获得选题论证、章节提纲、证据缺口表、GB/T 7714 核对清单与 Word 手工排版步骤（网页端能否直接输出文件取决于所用平台）。
+直接使用豆包、DeepSeek 网页版、Kimi、ChatGPT 网页版等无终端客户端时，复制 [网页AI通用提示词.md](网页AI通用提示词.md) 并在后面粘贴已脱敏的任务要求即可。
 
-#### 方式 3：作为独立 Python CLI 工具在终端使用
-
-解压后在项目根目录直接运行 `python scripts/run.py ...`（macOS / Linux 可用 `python3`，Windows 可用 `py -3`），详见下方「第二步」与「第四步」。
-
----
-
-### 第二步：首次环境检查与能力分层（Tier 0–3）
-
-首次涉及 Word 生成或模板操作时，先运行环境检查（只读，不修改系统全局 Python），再按提示创建独立 `.venv` 虚拟环境：
+#### 方式 C：终端 30 秒实测（macOS / Linux 可将 `python` 换为 `python3`，Windows 可用 `py -3`）
 
 ```sh
-# 1. 只读检测当前 OS、Python 版本、依赖包、中文字体与 LibreOffice
+# 1. 只读检查环境（Python 版本、依赖包、中文字体、LibreOffice 与当前 Tier）
 python scripts/run.py setup --check
 
-# 2. 创建独立虚拟环境 .venv、安装核心依赖并用合成 Word 自检（如需读取 Excel 评分表可附加 --with-excel）
+# 2. 创建独立虚拟环境 .venv、安装核心依赖并用合成 Word 自检
 python scripts/run.py setup --install --venv .venv --verify
+
+# 3. 运行完整合成样例，生成 Word 与验收报告.md
+python scripts/run.py build examples/complete.json --out ../demo-final
 ```
 
-工具会根据你的本机环境自动进入对应能力层级，缺少某个可选软件时自动平滑降级：
+<details>
+<summary><strong>查看 Tier 0–3 能力分层与 LibreOffice 选装命令</strong></summary>
 
 | 能力层级 | 所需环境 | 自动启用能力 | 补充说明 |
 | --- | --- | --- | --- |
-| **Tier 0（纯文本 / 网页 AI）** | 无需 Python 或终端 | 选题、开题、大纲、分章写作、内容审稿、GB/T 7714 文本核对 | 交付 Markdown 正文、证据表与 Word 手工排版清单 |
-| **Tier 1（仅 Python 3.10+）** | 标准库，无需装第三方包 | Tier 0 + `init` / `presets` / `cite` / `manuscript` / `session` | 可产出草稿 JSON、引文对账与文风体检报告 |
-| **Tier 2（Python + 核心包）** | 已装 `python-docx`、`lxml`、`Pillow` | Tier 1 + 生成完整可编辑 Word、模板规则提取、原封面融合、批注与原生修订、`check_all` 与 `验收报告.md` | 生成 `draft.docx`，在 Word / WPS 中点「更新整个目录」核对分页即可 |
-| **Tier 3（完整自动化）** | Tier 2 + `pypdfium2` + **LibreOffice** + 中文字体 | Tier 2 + 多轮自动分页、回填目录真实页码、导出 `check.pdf` 与逐页 PNG 预览图、三线表矢量线核验 | 选装 LibreOffice：macOS `brew install --cask libreoffice`；Windows `winget install TheDocumentFoundation.LibreOffice`；Linux `apt-get install libreoffice-writer fonts-noto-cjk` |
+| **Tier 0（网页 AI / 纯文本）** | 无需 Python | 选题、开题、大纲、分章写作、审稿、GB/T 7714 核对 | 交付 Markdown 正文、证据表与 Word 手工排版清单 |
+| **Tier 1（仅 Python 3.10+）** | 标准库，零第三方包 | Tier 0 + `init` / `presets` / `cite` / `manuscript` / `session` | 产出草稿 JSON、引文对账与文风体检报告 |
+| **Tier 2（Python + 核心包）** | `python-docx`、`lxml`、`Pillow` | Tier 1 + 生成可编辑 Word、模板提取、原封面融合、原生修订、`验收报告.md` | 交付 `draft.docx`，在 Word/WPS 中「更新整个目录」核对分页即可 |
+| **Tier 3（完整自动化）** | Tier 2 + `pypdfium2` + **LibreOffice** + 中文字体 | Tier 2 + 多轮自动分页、回填目录真实页码、`check.pdf` 与逐页预览图 | 如需读取 Excel 评分表可附加 `--with-excel` |
+
+选装 LibreOffice 开启 Tier 3 自动分页：
+- **macOS**：`brew install --cask libreoffice`
+- **Windows**：`winget install TheDocumentFoundation.LibreOffice`
+- **Linux (Ubuntu/Debian)**：`sudo apt-get install -y libreoffice-writer fonts-noto-cjk`
+
+</details>
 
 ---
 
-### 第三步：在 Agent 中怎样提问？（高频场景示例）
+## 在 Agent 中怎么用？（高频提问模板）
 
-直接把你的任务书、评分表、初稿或本校 Word 模板（请先做好隐私脱敏）交给 Agent，参考以下写法即可触发最稳妥的工作流：
+把你的任务书、评分表、初稿或本校 Word 模板（先删除真实隐私信息）交给 Agent，直接套用下面任意一句即可：
 
-- **场景 1：按本校模板排版毕业论文并保留官方封面**
-  > `$course-design-paper` 这是我们学校的本科毕业论文空白模板和格式通知，请先提取模板里的页边距、分节、页眉、标题和目录样式，核对与通知有无冲突。确认后再按规则把我的初稿排成 Word，保留原模板里的封面和诚信声明页，最后输出逐项格式验收报告。
-- **场景 2：对照评分表审阅初稿并定位证据缺口**
-  > `$course-design-paper` 请对照我提供的评分表和初稿，列出每条评分项对应的段落、缺失的实验或文献依据以及具体改法。保留原件，只在副本中修订，不要替我编造实验数据。
-- **场景 3：按导师批注逐条改稿（带 Word 修订痕迹）**
-  > `$course-design-paper` 请先只读扫描这篇带批注的论文，列出每条导师意见的位置与要求；然后在副本中用原生 Word 修订痕迹（Track Changes）完成修改，并输出一份 Markdown 修改对照表，需要我补充材料的地方保留批注。
-- **场景 4：核对 GB/T 7714 参考文献与文风去套话**
+- **按本校模板排版毕业论文 + 保留原封面**
+  > `$course-design-paper` 这是我们学校的本科毕业论文空白模板和格式通知，请先提取模板里的页边距、分节、页眉、标题和目录样式，核对有无冲突。确认后再把我的初稿排成 Word，保留原模板里的封面和诚信声明页，最后输出逐项格式验收报告。
+- **对照评分表审阅初稿并找证据缺口**
+  > `$course-design-paper` 请对照我提供的评分表和初稿，列出每条评分项对应的段落、缺失的实验或文献依据及具体改法。保留原件，只在副本中修订，不要替我编造实验数据。
+- **按导师批注改稿（生成 Word 原生修订痕迹 + 修改对照表）**
+  > `$course-design-paper` 请先只读扫描这篇带批注的论文，列出每条导师意见的位置与要求；然后在副本中用原生 Word 修订痕迹（Track Changes）完成修改，并输出 Markdown 修改对照表，需要我补充材料的地方保留批注。
+- **做 GB/T 7714 引文双向对账与文风去套话体检**
   > `$course-design-paper` 请对这篇稿件做 GB/T 7714 引文双向对账和学术文风体检，找出正文漏引、文末多列、编号乱序、标点坏味和术语不统一的地方，按优先级给出修改清单。
-- **场景 5：万字长稿分章续写（省上下文、防前后数据矛盾）**
-  > `$course-design-paper` 请用长稿工作区模式（`session.py`）先读取当前进度简报和已锁定的关键指标，仅针对第 3 章补充实验分析并核对指标一致性，不要重发全文。
+- **万字长稿跨会话分章续写**
+  > `$course-design-paper` 请用长稿工作区模式（`session.py`）先读取进度简报和已锁定的关键指标，仅针对第 3 章补充实验分析并核对指标一致性，不要重发全文。
 
 ---
 
-### 第四步：常用命令速查（终端工作流）
+## 常用命令速查
 
-所有命令均可通过统一入口 `scripts/run.py` 执行（正式写作请将自己的草稿、模板和输出目录放在仓库之外）：
-
-#### 1. 30 秒跑通完整样例 vs 体验防胡编拦截
+所有功能均可通过零依赖统一入口 `scripts/run.py` 调用（自动定位 `.venv` 并强制 UTF-8，避免 Windows GBK 乱码；正式写作请将文件保存在仓库之外）：
 
 ```sh
-# A. 运行完整合成样例（论据齐全 → 输出 report.docx 或 draft.docx + 验收报告.md）
-python scripts/run.py build examples/complete.json --out ../demo-final
-
-# B. 导入纯 Markdown 初稿（缺少论点与证据绑定 → 自动拦截定稿并说明 blocking_errors）
-python scripts/run.py init --from-md examples/quickstart.md --type 实验报告 --output ../demo-draft.json
-python scripts/run.py build ../demo-draft.json --out ../demo-draft
-```
-
-#### 2. 使用高校预设或从本校模板一键出稿
-
-```sh
-# 查看内置的 5 套公开格式预设（gb-thesis / hutb-thesis / hutb-design / hutb-annual / hutb-course）
+# 查看 5 套内置高校/国标格式预设（gb-thesis / hutb-thesis / hutb-design / hutb-annual / hutb-course）
 python scripts/run.py presets list
 
-# 从任意高校 Word 模板提取页边距、标题、目录、页眉与表格规则
+# 从任意高校 Word 模板一键提取格式规则
 python scripts/run.py extract "学校模板.docx" --output extracted_rules.json
 
 # 导入 Markdown 并套用预设（--no-cover 配合下方 --keep-front 保留学校官方封面）
 python scripts/run.py init --from-md "我的初稿.md" --preset gb-thesis --no-cover --output draft.json
 
-# 一键流水线：生成/分页 + 保留学校原封面与末页评审表 + 综合质检 + 验收报告.md
+# 一键流水线：生成/分页 + 保留原封面与末页评审表 + 综合质检 + 验收报告.md
 python scripts/run.py build draft.json --out build-out --template "学校模板.docx" --keep-front --keep-back
 ```
 
-#### 3. 单独调用专项工具
+<details>
+<summary><strong>展开更多专项命令（引文导入与对账 / 文风体检 / 批注扫描 / 长稿续写）</strong></summary>
 
 ```sh
-# 综合质检与格式验收报告
+# 综合质检与逐项格式验收
 python scripts/run.py check "稿件.docx" --summary
 python scripts/run.py compliance "稿件.docx" --preset hutb-thesis --format md
 
-# GB/T 7714 双向引文对账 & 从 BibTeX/RIS/CNKI 导入题录
+# GB/T 7714 双向引文对账 & 从 BibTeX / RIS / EndNote / CNKI 导入题录
 python scripts/run.py cite audit "稿件.docx" --style auto --standard gbt2015
 python scripts/run.py cite import "refs.bib" --standard gbt2015
 
 # 学术文风、标点、术语一致性与隐私卫生体检
 python scripts/run.py manuscript "稿件.docx" --summary
 
-# 扫描 Word 批注/修订线程 & OOXML 完整性校验
+# 扫描 Word 批注与修订线程 / OOXML 结构完整性校验
 python scripts/run.py template "导师批改稿.docx" --summary
 python scripts/run.py template "稿件.docx" --validate
 
@@ -197,28 +217,29 @@ python scripts/run.py session lock "../论文工作区" 1
 python scripts/run.py session merge "../论文工作区" --output merged.json
 ```
 
-更多细节（如原生修订计划 JSON、LaTeX 转 OMML 公式、300-DPI 架构图与统计图生成、本地 PDF 原句核验等）请查阅 [使用说明.md](使用说明.md) 与下方文档索引。
+</details>
 
----
-
-### 第五步：常见问题与排错
+<details>
+<summary><strong>常见问题与排错速查（初稿拦截 / 目录页码 / 三线表淡虚线 / 封面合并）</strong></summary>
 
 | 遇到的情况 | 处理方式 |
 | --- | --- |
-| `ok: false`，只生成了 `draft.docx` | 说明存在未通过项（例如导入的 Markdown 尚未补充 `claims` 证据绑定）。请对照 [examples/complete.json](examples/complete.json) 阅读终端 `blocking_errors` 与 `验收报告.md`，补齐真实依据后重跑，切勿只改状态标记绕过检查。 |
-| 提示目录页码未缓存 / 未自动分页 | 当前处于 Tier 2（缺少 LibreOffice 或中文字体）。可用 Microsoft Word / WPS 打开 `draft.docx`，右键目录选择「更新域 → 更新整个目录」并人工核对页码；或按第二步安装 LibreOffice 后重新生成。 |
-| 在 Word / WPS 编辑区看到表格淡虚线 | 若打印预览或导出的 PDF 中没有虚线，仅是软件的「编辑网格线」，并非真边框。可在 Word「表格布局 → 查看网格线」或 WPS「表格工具 → 显示虚线框」中关闭显示。 |
-| 融合学校原封面后页码发生变化 | `验收报告.md` 对应融合前的正文检查；融合后的副本会自动通过 OOXML 结构校验，最终提交前请在 Word / WPS 中更新域并逐页复核分节、封面与签署页。 |
-| 提示输出目录已存在 | 工具默认拒绝静默覆盖已有成果，请给 `--out` 指定一个新的目录名，方便前后版本对照。 |
+| `ok: false`，只生成了 `draft.docx` | 说明存在未通过项（如导入的 Markdown 尚未补充 `claims` 证据绑定）。请对照 [examples/complete.json](examples/complete.json) 阅读 `blocking_errors` 与 `验收报告.md`，补齐真实依据后重跑。 |
+| 提示目录页码未缓存 / 未自动分页 | 当前处于 Tier 2（缺 LibreOffice）。在 Word / WPS 打开 `draft.docx`，右键目录选「更新域 → 更新整个目录」并人工核对，或安装 LibreOffice 后重跑。 |
+| Word / WPS 编辑区看到表格淡虚线 | 若打印预览和导出的 PDF 中没有虚线，仅为软件的「编辑网格线」。在 Word「表格布局 → 查看网格线」或 WPS「表格工具 → 显示虚线框」中关闭即可。 |
+| 融合学校原封面后页码发生变化 | `验收报告.md` 对应融合前正文；融合副本已做 OOXML 结构校验，最终提交前请在 Word / WPS 更新域并逐页复核封面、分节与签署页。 |
+| 提示输出目录已存在 | 为避免误覆盖上次成果，请给 `--out` 指定一个新的目录名。 |
+
+</details>
 
 ---
 
-## 内置文档与参考索引
+## 文档导航
 
 | 我想了解 | 查看文档 |
 | --- | --- |
-| 完整上手示例、提问模板与多端实测方法 | [使用说明.md](使用说明.md) |
-| 五套内置高校/通用规则预设与三层架构详情 | [references/presets.md](references/presets.md) |
+| 完整上手教程、提问示例与多端实测方法 | [使用说明.md](使用说明.md) |
+| 五套内置高校/通用规则预设与三层架构说明 | [references/presets.md](references/presets.md) |
 | 模板提取、批注修订、长稿续写、原生公式与图表工具 | [references/workbench.md](references/workbench.md) · [references/tools.md](references/tools.md) |
 | 教师要求冲突裁决、各文种写作方法与高分防扣分清单 | [references/teacher.md](references/teacher.md) · [references/writing.md](references/writing.md) |
 | GB/T 7714 引文规范与证据核查（源码 / PDF / DOI） | [references/citation.md](references/citation.md) · [references/evidence.md](references/evidence.md) |
@@ -226,17 +247,19 @@ python scripts/run.py session merge "../论文工作区" --output merged.json
 
 ---
 
-## 合规、验证与参与贡献
+## 合规边界、验证与参与贡献
 
-- **学术诚信与隐私边界**：仓库不含任何校徽、学校原表或官方模板；请自备有权使用的模板副本，并严格遵守课程与院系的学术诚信及 AI 使用披露要求。引文编号匹配不等于原文支持论点，数据、源码结论与文献原意均须由作者本人核实。联网核验与私密漏洞报告见 [SECURITY.md](SECURITY.md)。
-- **本地验证与测试**（最后一条需使用已安装依赖的解释器）：
+> [!NOTE]
+> **学术诚信与隐私边界**：仓库不含任何校徽、学校原表或官方模板；请自备有权使用的模板副本，并遵守课程与院系的学术诚信及 AI 使用披露要求。引文匹配不能替代人工核读原文，数据与研究结论均须由作者本人核实。联网核验与私密漏洞报告见 [SECURITY.md](SECURITY.md)。
+
+- **本地自测与基准校验**（最后一条需使用已安装依赖的解释器）：
   ```sh
   python scripts/run.py selftest
   python scripts/run.py compat --summary
   python scripts/eval_suite.py benchmark
   ```
-- **反馈与共建**：提 Issue 时请仅提供脱敏后的最小复现，删除姓名、学号、真实论文与本地绝对路径。欢迎按 [CONTRIBUTING.md](CONTRIBUTING.md) 提交 Bug 修复或新增本校公开格式预设；版本演进见 [CHANGELOG.md](CHANGELOG.md)。
+- **欢迎参与共建**：提 Issue 时请提供脱敏后的最小复现（删除姓名、学号、真实论文与本地路径）。欢迎按 [CONTRIBUTING.md](CONTRIBUTING.md) 提交 Bug 修复或**贡献本校的公开格式规则预设**；版本变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ---
 
-**English Summary** · `course-design-paper` is an Agent Skill and Python CLI toolkit for Chinese academic writing (course designs, lab reports, and theses). It enforces evidence-grounded drafting, converts Markdown/JSON drafts into editable Word (`.docx`) documents with three-line tables, native OMML equations, multi-section page numbering, and GB/T 7714 citation auditing, extracts formatting rules from university templates while preserving official cover pages, and produces an item-by-item formatting compliance report.
+**English Summary** · `course-design-paper` is an open-source Agent Skill and Python CLI toolkit for Chinese academic writing (course designs, lab reports, and theses). It enforces evidence-grounded drafting, builds editable Word (`.docx`) documents with three-line tables, native OMML equations, multi-section page numbering, and GB/T 7714 citation auditing, extracts formatting rules from university templates while preserving official cover pages, and generates an item-by-item formatting compliance report.
