@@ -34,12 +34,16 @@
    # 或直接导入 Markdown 并套用预设（配合 --no-cover 准备融合学校官方封面）
    python3 -B -X utf8 scripts/init_draft.py --from-md paper.md --preset hutb-thesis --no-cover --output draft.json
    ```
-4. **融合用户自备官方封面与声明页（如上传了学校模板）**：
-   生成正文稿后，用 `template.py --merge-front` 将学校模板的前置封面与声明页原样保留到新副本开头（自动重映射图片关系并强制 OOXML 校验，不改动原模板）：
+4. **生成正文和带学校封面的副本**。先按[生成接口](tools.md)补齐正文、文献和证据。将提取且核实的规则写入 `teacher.rules`，处理与预设冲突的条目。命令不会自动读取旁边的 `extracted_rules.json`。
    ```sh
-   python3 -B -X utf8 scripts/template.py "学校模板.docx" --merge-front "check-out/report.docx" --output "融合封面版.docx"
+   python3 scripts/run.py build draft.json --out check-out --template "学校模板.docx" --keep-front
    ```
-5. **输出逐项格式验收对比报告**：
-   ```sh
-   python3 -B -X utf8 scripts/compliance_report.py "融合封面版.docx" --draft draft.json --layout check-out/layout.json --format md
-   ```
+5. **分别验收正文与合并副本**。`check-out/验收报告.md` 对应合并前的正文。若启用了分页，`layout.json` 只适用于同一次构建的正文文档。合并后的 `final_merged.docx` 会另做结构检查，请用 Word 或 WPS 更新域，核对分节、封面、目录和页码。
+
+## 单独对照另一套规则
+
+`check` 和 `compliance` 默认按所给草稿的规则验收。指定 `--preset` 时用该预设作为格式对照基准，再用 `--rules` 覆盖其中指定的字段。未指定预设时，`--rules` 覆盖草稿的对应字段。生成一致性和证据检查仍依据原草稿。
+
+```sh
+python3 scripts/run.py check check-out/report.docx --draft draft.json --rules extracted_rules.json --summary
+```

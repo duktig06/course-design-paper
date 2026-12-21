@@ -52,6 +52,7 @@
 }
 ```
 
+- **模板继承（`extends`，Typst/LaTeX 启发）**：`teacher` 内可填 `"extends": "hutb-thesis"`（或 `"gb-thesis"` 或预设数组），只需在 `teacher.rules` 填写本次学院/课程的差异覆盖项即可（样式对象如 `body`/`h1` 自动深度合并，例如仅覆盖 `{"body": {"exact": 20}}`，显著节省 JSON 长度与 token）。
 - rules 各项只含 source 和 set。同一字段合并为一个最终值，引用所有相关出处。spec_meta（可选）记录 school、college、cohort、paper_type、preset、spec_sources、user_assets。decisions 记冲突处理与依据。unresolved 记未解决的重要冲突和资料缺口，未清空时不生成定稿。用 `python scripts/teacher.py draft.json` 核对规则，首次规划中 pending 会报未完成，继续写作与验证。
 - 布尔开关：`cover`、`body_title`、`toc`、`show_total`、`abstract`、`appendix`。`toc_depth` 为 1～3。`margins` 依上、下、左、右给厘米值。`table_style` 可为 `three` 三线、`grid` 全框或 `none` 无框。不要同时在顶层设置旧接口的目录、页边距、body_target 等字段。
 - **分节、摘要、目录与页眉页脚扩展**：
