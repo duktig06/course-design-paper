@@ -1550,10 +1550,14 @@ class PaperTests(unittest.TestCase):
 
     def test_csv_binding_coordinates_and_multiline_cells(self):
         from citation_tokens import resolve_draft_ir
-        (self.root / 'data.csv').write_text('a,b\n1,"甲\n乙"\n', 'utf-8')
         spec = dict(file='data.csv', row=1, col=1)
         d = dict(blocks=['{{v}}'], data_bindings={'v': spec})
-        self.assertEqual(resolve_draft_ir(d, self.root)[0]['blocks'], ['甲\n乙'])
+        for newline in ('\n', '\r\n'):
+            with self.subTest(newline=newline):
+                cell = f'甲{newline}乙'
+                csv_data = f'a,b{newline}1,"{cell}"{newline}'
+                (self.root / 'data.csv').write_bytes(csv_data.encode('utf-8'))
+                self.assertEqual(resolve_draft_ir(d, self.root)[0]['blocks'], [cell])
         for bad in (dict(row=1), dict(row=0, col=-1), dict(col=4, row=1), dict(row=True, col=0)):
             d['data_bindings']['v'] = dict(file='data.csv', **bad)
             with self.assertRaisesRegex(ValueError, '数据绑定 "v"'):
