@@ -917,7 +917,7 @@
           <span class="highlight">可逐项验收的规范 Word</span>
         </h1>
         <p class="hero-sub">
-          专为中文课程设计、实验报告与学位论文打造。提交课设代码、论文与学校模板标准，即可在隔离环境中自动运行代码、脱敏截取关键画面并按论文规范嵌入正文与图注；自动生成 Word 原生公式与开放式三线表，保留官方封面并输出逐项格式验收报告。
+          专为中文课程设计、实验报告与学位论文打造。提交课设代码、Markdown/Word 初稿与学校模板标准，即可在独立工作副本中自动运行取证、脱敏截取关键画面并按论文规范嵌入正文与图注；支持 Markdown-First 一步生成原生公式与开放式三线表 Word，无损保留官方封面并输出逐项格式验收报告。
         </p>
         <div class="hero-cta">
           <a class="btn btn-primary" href="#quickstart">30 秒安装试用</a>
@@ -925,10 +925,10 @@
           <a class="btn btn-outline" href="https://github.com/duktig06/course-design-paper" target="_blank" rel="noopener">查看 GitHub 源码</a>
         </div>
         <div class="metrics-strip">
-          <span><strong>60 项</strong> 回归测试</span>
+          <span><strong>74 项</strong> 分层回归测试</span>
           <span><strong>18/18</strong> 文种基准</span>
+          <span><strong>8 套</strong> 声明式高校预设</span>
           <span><strong>6 种</strong> 引文格式切换</span>
-          <span><strong>5 套</strong> 内置公开预设</span>
           <span><strong>0</strong> 模型 API 密钥依赖</span>
         </div>
 
@@ -1056,7 +1056,7 @@
           <div class="step-card">
             <span class="step-num">STEP 01</span>
             <h3>提交代码、论文与模板标准</h3>
-            <p>提供课设源码、Markdown/Word 初稿与学校模板标准；支持用 <code>extract</code> 提取本校规则，导入 BibTeX / RIS / 知网题录与 JSON/CSV 实验数据。</p>
+            <p>提供课设源码、Markdown/Word 初稿与学校模板标准；支持用 <code>extract --as-preset-pr</code> 提取本校规则，导入 BibTeX / RIS / 知网题录与 JSON / CSV / <code>.xlsx</code> / 只读 SQLite 实验数据。</p>
           </div>
           <div class="step-card">
             <span class="step-num">STEP 02</span>
@@ -1066,7 +1066,7 @@
           <div class="step-card">
             <span class="step-num">STEP 03</span>
             <h3>规范插图排版与逐项验收</h3>
-            <p>以符合论文标准的图号、图题与 <code>注：...</code> 图注嵌入实测截图，输出带原生公式、三线表与原封面的 <code>report.docx</code> 及 <code>验收报告.md</code>。</p>
+            <p>以符合论文标准的图号、图题与 <code>注：...</code> 图注嵌入实测截图，输出带原生公式、三线表与原封面的 <code>report.docx</code> 及 <code>compliance-report.md</code>。</p>
           </div>
         </div>
         <div class="arch-box">
@@ -1077,13 +1077,13 @@
           </div>
           <div class="arch-layer">
             <div class="arch-layer-tag">LAYER 02 · 公开格式规则预设</div>
-            <h4>内置 5 套预设 + 模板规则提取</h4>
-            <p>内置国标 <code>gb-thesis</code> 与 4 套高校参考预设，支持 <code>teacher.extends</code> 继承覆写与社区 PR 扩充。</p>
+            <h4>8 套声明式 presets/*.json + 模板提取</h4>
+            <p>内置国标 <code>gb-thesis</code> 与 7 套高校参考预设（Schema 自动校验），支持 <code>extract --as-preset-pr</code> 快速贡献社区预设。</p>
           </div>
           <div class="arch-layer">
             <div class="arch-layer-tag">LAYER 03 · 用户自备高校素材</div>
-            <h4>无损保留学校封面与评审表</h4>
-            <p>通过 <code>--keep-front</code> / <code>--keep-back</code> 在本地副本融合学校官方前置与后置页，守住素材合规底线。</p>
+            <h4>无损保留学校封面、编号与超链接</h4>
+            <p>通过 <code>--keep-front</code> / <code>--keep-back</code> 与 <code>--merge-dry-run</code> 在副本融合官方页，合并 <code>numbering.xml</code> 并守住合规底线。</p>
           </div>
         </div>
       </div>
@@ -1101,17 +1101,17 @@
           <article class="feature-card">
             <div>
               <div class="feature-icon">◫</div>
-              <h3>代码自运行截图 & 规范学术图注</h3>
-              <p>提交课设源码、论文与模板标准后，在隔离环境运行项目并脱敏截取关键界面/输出（支持 Playwright <code>capture.cjs</code> 与 <code>diagram.py</code> 学术配图），按“先引后见”自动写入规范图号、居中图题、<code>注：...</code> 图注与图后分析，强制图注同页不分离。</p>
+              <h3>代码自运行取证 & 300 DPI 规范配图</h3>
+              <p><code>run.py exec</code> 自动记录命令与输出 SHA-256 生成 <code>run-evidence.json</code>；<code>capture.cjs</code> 支持就绪探测、敏感文本遮罩与 <code>figures.json</code> 输出；<code>diagram.py</code> 支持可选 Matplotlib 300 DPI 高清/SVG 学术图表与规范 <code>注：...</code> 图注。</p>
             </div>
-            <div class="cmd-chip">node scripts/capture.cjs plan.json shots</div>
+            <div class="cmd-chip">run.py exec --cwd ./project -- pytest -q</div>
           </article>
 
           <article class="feature-card">
             <div>
               <div class="feature-icon">Σ</div>
               <h3>原生 Word 公式 & 开放式三线表</h3>
-              <p>免 Pandoc 将 LaTeX（含多行对齐 <code>aligned</code>、分段函数 <code>cases</code>、数学字体）转为 Word 原生可编辑 OMML 公式并无损保留源码；内置七项排版防御，长表自动跨页重复表头。</p>
+              <p>免 Pandoc 将 LaTeX（含多行对齐 <code>aligned</code>、分段函数 <code>cases</code>、<code>\limits</code>/<code>\nolimits</code>、<code>\mathbf{\alpha}</code> 嵌套）转为可编辑 OMML 公式并报告行号片段；内置七项排版防御与动态渲染哈希缓存。</p>
             </div>
             <div class="cmd-chip">run.py formula check ../paper.json</div>
           </article>
@@ -1120,36 +1120,36 @@
             <div>
               <div class="feature-icon">§</div>
               <h3>个人文献库 & 6 种引文格式</h3>
-              <p>支持 BibTeX / RIS / EndNote / 知网导入，自动检出 arXiv 预印本与正式版重复题录；支持 GB/T 7714-2015/2025、著者年份、APA 7、IEEE、MLA 9 一键切换与反向引用查询。</p>
+              <p>支持 BibTeX / RIS / EndNote / 知网导入，自动检出 arXiv 预印本与正式版重复题录；支持 GB/T 7714-2015/2025、著者年份、APA 7、IEEE、MLA 9 一键切换、反向引用查询与缓存退避在线核验。</p>
             </div>
-            <div class="cmd-chip">run.py cite audit "../初稿.docx" --standard gbt2015</div>
+            <div class="cmd-chip">run.py cite backlinks ../paper.json</div>
           </article>
 
           <article class="feature-card">
             <div>
               <div class="feature-icon">⊞</div>
-              <h3>高校模板提取 & 保留官方封面</h3>
-              <p>一键扫描任意学校空白 <code>.docx</code> 模板的页边距、中英文字体、行距与页眉规则；合并时重映射图片关系并做 OOXML 完整性强校验，不破坏学校官方封面与声明页。</p>
+              <h3>8 套声明式预设 & 模板无损融合</h3>
+              <p>规则抽离为 <code>presets/*.json</code>（Schema 校验），支持 <code>extract --as-preset-pr</code> 脚手架；合并官方前后置页时同步合并 <code>numbering.xml</code> 与安全超链接，提供 <code>--merge-dry-run</code> 预检诊断。</p>
             </div>
-            <div class="cmd-chip">run.py extract "../学校模板.docx" --output ../rules.json</div>
+            <div class="cmd-chip">run.py extract "../学校模板.docx" --as-preset-pr</div>
           </article>
 
           <article class="feature-card">
             <div>
               <div class="feature-icon">✓</div>
-              <h3>Fail-Closed 门禁与实验数据绑定</h3>
-              <p>正文 <code>{{metric}}</code> 与表格可直接绑定本地 JSON / CSV 实验结果并核验 SHA-256，数据变更自动预警；缺少来源支撑的草稿会被拦截定稿，只出草稿与缺口清单。</p>
+              <h3>Markdown-First & 多源实验数据绑定</h3>
+              <p>支持 <code>run.py build paper.md</code> 一步编译；正文与表格直接绑定本地 JSON / CSV / <code>.xlsx</code> / 只读 SQLite 并核验 SHA-256 与安全格式白名单；统计语境免误杀并支持 <code>.cdp-lint.json</code> 学科配置。</p>
             </div>
-            <div class="cmd-chip">run.py build ../paper.json --out ../paper-out</div>
+            <div class="cmd-chip">run.py build ../paper.md --out ../paper-out</div>
           </article>
 
           <article class="feature-card">
             <div>
               <div class="feature-icon">✎</div>
-              <h3>导师批注原生修订 & 跨端分级降级</h3>
-              <p>原件只读，按安全区段在副本写入 Word 原生 <code>&lt;w:del&gt;</code>/<code>&lt;w:ins&gt;</code> 修订痕迹并输出对照表；统一入口 <code>scripts/run.py</code> 自动适配 Tier 0–3 环境，无本地环境亦可在网页 AI 零安装试用。</p>
+              <h3>全区域批注修订、一键脱敏 & Windows COM</h3>
+              <p>原件只读，Track Changes 覆盖正文、表格与脚注区；新增 <code>run.py sanitize</code> 一键清除作者属性、EXIF 与本地路径；Windows 无 LibreOffice 时可选自动调用本机 Word/WPS COM 分页验真。</p>
             </div>
-            <div class="cmd-chip">run.py setup --check</div>
+            <div class="cmd-chip">run.py sanitize "../论文.docx" --output ../clean.docx</div>
           </article>
         </div>
       </div>
@@ -1192,7 +1192,7 @@ cd course-design-paper
 py -3 scripts/run.py setup --install --venv .venv --verify
 py -3 scripts/run.py build examples/complete.json --out ../demo-final</pre>
             </div>
-            <p class="install-note">未安装 LibreOffice 时会生成 <code>draft.docx</code>，请在 Word 或 WPS 中“更新整个目录”并逐页复核页码。</p>
+            <p class="install-note">未安装 LibreOffice 时，Windows 端可自动调用本机 Word/WPS COM 后端完成 Tier 3 验真；无自动化环境则降级生成 <code>draft.docx</code> 与带警示横幅的 <code>compliance-report.md</code>。</p>
           </div>
 
           <div class="install-panel" id="install-agent">
@@ -1291,6 +1291,7 @@ py -3 scripts/run.py build examples/complete.json --out ../demo-final</pre>
         <a href="https://github.com/duktig06/course-design-paper/blob/main/user-guide.md" target="_blank" rel="noopener">使用指南</a>
         <a href="https://github.com/duktig06/course-design-paper/blob/main/web-ai-prompt.md" target="_blank" rel="noopener">网页 AI 提示词</a>
         <a href="https://github.com/duktig06/course-design-paper/blob/main/CHANGELOG.md" target="_blank" rel="noopener">更新日志</a>
+        <a href="https://github.com/duktig06/course-design-paper/blob/main/ROADMAP.md" target="_blank" rel="noopener">路线图</a>
         <a href="https://github.com/duktig06/course-design-paper/issues" target="_blank" rel="noopener">反馈问题</a>
       </div>
     </div>
