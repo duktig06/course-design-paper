@@ -14,8 +14,6 @@ PACKAGE_FILES = (
     'CONTRIBUTING.md', 'CHANGELOG.md',
     'agents/openai.yaml', 'examples/quickstart.md', 'examples/complete.json',
     'examples/compliance-report.md', 'examples/preview.png', 'examples/banner.png',
-    'examples/dedup/index.html', 'examples/dedup/plan.json', 'examples/dedup/result.png',
-    'examples/dedup/report.json', 'examples/dedup/page.png',
     'examples/logo.svg', 'examples/demo.gif', 'scripts/requirements.txt', 'scripts/capture.cjs',
     *(f'references/{name}.md' for name in
       'citation evidence presets quality runtime teacher tools workbench writing'.split()),

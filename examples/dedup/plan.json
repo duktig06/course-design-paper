@@ -1,9 +1,0 @@
-{
-  "url": "http://127.0.0.1:8765/",
-  "steps": [
-    {"action": "click", "selector": "button"},
-    {"action": "expect", "selector": "output", "text": "按文件名保留 1、3"},
-    {"action": "expect", "selector": "output", "text": "按内容保留 1、2"},
-    {"action": "shot", "selector": "main", "name": "result.png"}
-  ]
-}
