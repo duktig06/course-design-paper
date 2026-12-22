@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>course-design-paper · 课设与论文助手 — 把 Markdown 排成可逐项验收的规范 Word</title>
-  <meta name="description" content="面向中文课设、实验报告与学位论文的开源 Agent Skill + Python CLI。支持 LaTeX 原生 OMML 公式、开放式三线表、GB/T 7714 双向引文对账、高校模板提取与保留学校原封面，并输出逐项格式验收报告。" />
+  <meta name="description" content="面向中文课设、实验报告与学位论文的开源 Agent Skill + 离线 Python 工具链。提交课设代码、论文与模板标准即可自运行实测、脱敏截图并按规范配图注嵌入 Word；支持原生 OMML 公式、开放式三线表、GB/T 7714 双向引文对账、高校模板提取与保留学校原封面。" />
   <meta property="og:title" content="课设与论文助手 · course-design-paper" />
-  <meta property="og:description" content="把 Markdown 初稿排成可编辑的规范 Word，交稿前逐项核对引文、实验数据、原生公式与学校格式。" />
+  <meta property="og:description" content="提交课设代码、论文与模板标准即可自运行实测截图并按规范配图注；把 Markdown 初稿排成可编辑 Word，交稿前逐项核对引文、数据、公式与学校格式。" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://duktig06.github.io/course-design-paper/" />
   <meta property="og:image" content="https://duktig06.github.io/course-design-paper/assets/social.png" />
@@ -920,7 +920,7 @@
           <span class="highlight">可逐项验收的规范 Word</span>
         </h1>
         <p class="hero-sub">
-          专为中文课程设计、实验报告与学位论文打造。拒绝瞎编文献与样式错乱：自动生成 Word 原生公式与开放式三线表，提取本校模板并保留官方封面，交稿前给出一张清清楚楚的格式与引文验收表。
+          专为中文课程设计、实验报告与学位论文打造。提交课设代码、论文与学校模板标准，即可在隔离环境中自动运行代码、脱敏截取关键画面并按论文规范嵌入正文与图注；自动生成 Word 原生公式与开放式三线表，保留官方封面并输出逐项格式验收报告。
         </p>
         <div class="hero-cta">
           <a class="btn btn-primary" href="#quickstart">30 秒安装试用</a>
@@ -957,8 +957,8 @@
             <!-- Tab 2: Word Screenshot -->
             <div class="tab-panel" id="panel-word">
               <div class="preview-media">
-                <img src="assets/preview.png" class="zoomable" id="wordPreviewImg" alt="生成的 Word 正文实拍：开放式三线表、表注、规范标题与页码" />
-                <p class="preview-caption">点击图片可放大查看 · A4 版面、开放式三线表、宋体/Times New Roman 混排与阿拉伯数字页码。</p>
+                <img src="assets/preview.png" class="zoomable" id="wordPreviewImg" alt="生成的 Word 正文实拍：实测配图与规范图注、原生 OMML 公式、开放式三线表、表注与 GB/T 7714 参考文献" />
+                <p class="preview-caption">点击图片可放大查看 · A4 版面、实测配图与规范图号/图注、原生 OMML 公式、开放式三线表及 GB/T 7714 参考文献。</p>
               </div>
             </div>
             <!-- Tab 3: Interactive Compliance Table -->
@@ -969,9 +969,9 @@
                 </div>
                 <div class="filter-pills" id="reportFilters">
                   <button class="filter-pill active" data-filter="all">全部 (13)</button>
-                  <button class="filter-pill" data-filter="pass">✅ 通过 (10)</button>
-                  <button class="filter-pill" data-filter="warn">⚠️ 待核查 (1)</button>
-                  <button class="filter-pill" data-filter="na">➖ 不适用 (2)</button>
+                  <button class="filter-pill" data-filter="pass">通过 (10)</button>
+                  <button class="filter-pill" data-filter="warn">待核查 (1)</button>
+                  <button class="filter-pill" data-filter="na">不适用 (2)</button>
                 </div>
               </div>
               <div class="table-wrap">
@@ -986,19 +986,19 @@
                     </tr>
                   </thead>
                   <tbody id="reportBody">
-                    <tr data-status="pass"><td>结构卫生</td><td>OOXML 包完整性</td><td>无结构报错</td><td>通过</td><td><span class="badge badge-pass">✅ 通过</span></td></tr>
-                    <tr data-status="pass"><td>页面设置</td><td>页面大小</td><td>A4 (21.0×29.7 cm)</td><td>全部 A4</td><td><span class="badge badge-pass">✅ 通过</span></td></tr>
-                    <tr data-status="pass"><td>页面设置</td><td>页边距（上/下/左/右）</td><td>30/25.0/30/20 mm</td><td>30.0/25.0/30.0/20.0 mm</td><td><span class="badge badge-pass">✅ 通过</span></td></tr>
-                    <tr data-status="na"><td>页眉页脚</td><td>正文页眉</td><td>无强制要求</td><td>无</td><td><span class="badge badge-na">➖ 不适用</span></td></tr>
-                    <tr data-status="pass"><td>页眉页脚</td><td>正文页码</td><td>从 1 编号，阿拉伯数字 (PAGE)</td><td>起始=1，域=PAGE</td><td><span class="badge badge-pass">✅ 通过</span></td></tr>
-                    <tr data-status="pass"><td>目录与导航</td><td>自动目录与页码编号</td><td>原生三级目录，页码=none</td><td>TOC 域=有，条目=3</td><td><span class="badge badge-pass">✅ 通过</span></td></tr>
-                    <tr data-status="pass"><td>正文样式</td><td>正文格式</td><td>宋体/TNR、12pt、1.5 倍行距、首行缩进 24pt</td><td>完全匹配</td><td><span class="badge badge-pass">✅ 通过</span></td></tr>
-                    <tr data-status="pass"><td>标题样式</td><td>一级标题</td><td>宋体/TNR、14pt、加粗、1.5 倍行距</td><td>完全匹配</td><td><span class="badge badge-pass">✅ 通过</span></td></tr>
-                    <tr data-status="na"><td>标题样式</td><td>二级标题</td><td>宋体/TNR、12pt、加粗、1.5 倍行距</td><td>文中未出现该元素</td><td><span class="badge badge-na">➖ 不适用</span></td></tr>
-                    <tr data-status="pass"><td>图表与公式</td><td>表格边框样式</td><td>开放式三线表 (three)</td><td>three</td><td><span class="badge badge-pass">✅ 通过</span></td></tr>
-                    <tr data-status="pass"><td>综合核验</td><td>生成与证据一致性审计</td><td>0 项阻断错误</td><td>0 项报错，0 项复核</td><td><span class="badge badge-pass">✅ 通过</span></td></tr>
-                    <tr data-status="pass"><td>分页渲染</td><td>LibreOffice 分页与目录核验</td><td>目录页码与实测一致</td><td>物理页 3 页，正文 1 页</td><td><span class="badge badge-pass">✅ 通过</span></td></tr>
-                    <tr data-status="warn"><td>模板专项复核</td><td>封面与前置声明页</td><td>人工确认是否换用学校原件</td><td>建议使用 <code>--keep-front</code> 保留原封面</td><td><span class="badge badge-warn">⚠️ 待人工核查</span></td></tr>
+                    <tr data-status="pass"><td>结构卫生</td><td>OOXML 包完整性</td><td>无结构报错</td><td>通过</td><td><span class="badge badge-pass">通过</span></td></tr>
+                    <tr data-status="pass"><td>页面设置</td><td>页面大小</td><td>A4 (21.0×29.7 cm)</td><td>全部 A4</td><td><span class="badge badge-pass">通过</span></td></tr>
+                    <tr data-status="pass"><td>页面设置</td><td>页边距（上/下/左/右）</td><td>30/25.0/30/20 mm</td><td>30.0/25.0/30.0/20.0 mm</td><td><span class="badge badge-pass">通过</span></td></tr>
+                    <tr data-status="na"><td>页眉页脚</td><td>正文页眉</td><td>无强制要求</td><td>无</td><td><span class="badge badge-na">不适用</span></td></tr>
+                    <tr data-status="pass"><td>页眉页脚</td><td>正文页码</td><td>从 1 编号，阿拉伯数字 (PAGE)</td><td>起始=1，域=PAGE</td><td><span class="badge badge-pass">通过</span></td></tr>
+                    <tr data-status="pass"><td>目录与导航</td><td>自动目录与页码编号</td><td>原生三级目录，页码=none</td><td>TOC 域=有，条目=3</td><td><span class="badge badge-pass">通过</span></td></tr>
+                    <tr data-status="pass"><td>正文样式</td><td>正文格式</td><td>宋体/TNR、12pt、1.5 倍行距、首行缩进 24pt</td><td>完全匹配</td><td><span class="badge badge-pass">通过</span></td></tr>
+                    <tr data-status="pass"><td>标题样式</td><td>一级标题</td><td>宋体/TNR、14pt、加粗、1.5 倍行距</td><td>完全匹配</td><td><span class="badge badge-pass">通过</span></td></tr>
+                    <tr data-status="na"><td>标题样式</td><td>二级标题</td><td>宋体/TNR、12pt、加粗、1.5 倍行距</td><td>文中未出现该元素</td><td><span class="badge badge-na">不适用</span></td></tr>
+                    <tr data-status="pass"><td>图表与公式</td><td>表格边框样式</td><td>开放式三线表 (three)</td><td>three</td><td><span class="badge badge-pass">通过</span></td></tr>
+                    <tr data-status="pass"><td>综合核验</td><td>生成与证据一致性审计</td><td>0 项阻断错误</td><td>0 项报错，0 项复核</td><td><span class="badge badge-pass">通过</span></td></tr>
+                    <tr data-status="pass"><td>分页渲染</td><td>LibreOffice 分页与目录核验</td><td>目录页码与实测一致</td><td>物理页 3 页，正文 1 页</td><td><span class="badge badge-pass">通过</span></td></tr>
+                    <tr data-status="warn"><td>模板专项复核</td><td>封面与前置声明页</td><td>人工确认是否换用学校原件</td><td>建议使用 <code>--keep-front</code> 保留原封面</td><td><span class="badge badge-warn">待人工核查</span></td></tr>
                   </tbody>
                 </table>
               </div>
@@ -1023,11 +1023,11 @@
               <span class="badge badge-na">容易返工</span>
             </h3>
             <ul class="compare-list">
+              <li><span class="mark mark-no">✕</span><span><strong>只能“脑补”代码运行结果</strong>：无法真跑课设代码截真图，手贴截图常缺图号、图注或与图题分页分离。</span></li>
               <li><span class="mark mark-no">✕</span><span><strong>容易编造参考文献与数据</strong>：正文引用 [12] 在文末找不到，或凭空给出实验指标。</span></li>
               <li><span class="mark mark-no">✕</span><span><strong>Word 格式一塌糊涂</strong>：复制进 Word 后公式变乱码/图片、三线表带虚线、标题级别丢失。</span></li>
               <li><span class="mark mark-no">✕</span><span><strong>破坏学校官方封面</strong>：手动套样式容易把学院封面、诚信声明和末页评审表改乱。</span></li>
               <li><span class="mark mark-no">✕</span><span><strong>按导师批注改稿丢痕</strong>：整段重写后根本不知道哪条批注已改、哪条还缺实验数据。</span></li>
-              <li><span class="mark mark-no">✕</span><span><strong>交稿靠肉眼盲查</strong>：漏查页边距偏差、孤立标题、AI 套话与未删占位符。</span></li>
             </ul>
           </div>
           <div class="compare-card ours">
@@ -1036,11 +1036,11 @@
               <span class="badge badge-pass">可验证闭环</span>
             </h3>
             <ul class="compare-list">
+              <li><span class="mark mark-yes">✓</span><span><strong>代码自运行实测 + 规范插图</strong>：提交源码、论文与模板标准，隔离运行并脱敏截图，自动配齐图号、图题、<code>注：...</code> 图注与图后分析。</span></li>
               <li><span class="mark mark-yes">✓</span><span><strong>Fail-Closed 防胡编门禁</strong>：论点需绑定本地来源/实测记录，缺依据自动拦截定稿并列出缺口清单。</span></li>
               <li><span class="mark mark-yes">✓</span><span><strong>纯 Python 生成真可编辑 Word</strong>：LaTeX 原生转 OMML 公式、开放式三线表、多节罗马/阿拉伯页码。</span></li>
               <li><span class="mark mark-yes">✓</span><span><strong>任意高校模板提取 + 无损保留封面</strong>：自动提取模板规则，<code>--keep-front</code> 保留学校官方前置页。</span></li>
-              <li><span class="mark mark-yes">✓</span><span><strong>导师批注原生修订痕迹</strong>：原稿只读，副本写入 Word 修订痕迹（Track Changes）+ 修改对照表。</span></li>
-              <li><span class="mark mark-yes">✓</span><span><strong>逐项格式验收报告</strong>：逐项对比“规范要求 vs 实测结果”，配 LibreOffice 自动分页预览图。</span></li>
+              <li><span class="mark mark-yes">✓</span><span><strong>导师批注原生修订 + 逐项验收</strong>：副本写入 Word 修订痕迹，交稿前输出“要求 vs 实测”验收报告。</span></li>
             </ul>
           </div>
         </div>
@@ -1058,18 +1058,18 @@
         <div class="steps-grid">
           <div class="step-card">
             <span class="step-num">STEP 01</span>
-            <h3>输入初稿、模板与文献</h3>
-            <p>导入 Markdown 初稿或已有 <code>.docx</code>，用 <code>extract</code> 读取本校模板规则，支持导入 BibTeX / RIS / EndNote / 知网题录与 JSON/CSV 实验数据。</p>
+            <h3>提交代码、论文与模板标准</h3>
+            <p>提供课设源码、Markdown/Word 初稿与学校模板标准；支持用 <code>extract</code> 提取本校规则，导入 BibTeX / RIS / 知网题录与 JSON/CSV 实验数据。</p>
           </div>
           <div class="step-card">
             <span class="step-num">STEP 02</span>
-            <h3>证据门禁与引文双向对账</h3>
-            <p>自动核查正文引文与文末参考文献是否一一对应、论点是否绑定依据、LaTeX 公式语法是否正确，缺漏直接定位到行与字段。</p>
+            <h3>隔离实测截图与证据对账</h3>
+            <p>在隔离环境自动运行项目并脱敏截取关键界面/输出画面，同步完成引文双向核对、论点证据门禁与 LaTeX 公式语法校验。</p>
           </div>
           <div class="step-card">
             <span class="step-num">STEP 03</span>
-            <h3>输出 Word 与逐项验收报告</h3>
-            <p>生成带原生公式、三线表与目录域的可编辑 <code>report.docx</code>，融合学校原封面并输出 <code>验收报告.md</code> 与逐页预览图。</p>
+            <h3>规范插图排版与逐项验收</h3>
+            <p>以符合论文标准的图号、图题与 <code>注：...</code> 图注嵌入实测截图，输出带原生公式、三线表与原封面的 <code>report.docx</code> 及 <code>验收报告.md</code>。</p>
           </div>
         </div>
         <div class="arch-box">
@@ -1103,9 +1103,18 @@
         <div class="features-grid">
           <article class="feature-card">
             <div>
+              <div class="feature-icon">◫</div>
+              <h3>代码自运行截图 & 规范学术图注</h3>
+              <p>提交课设源码、论文与模板标准后，在隔离环境运行项目并脱敏截取关键界面/输出（支持 Playwright <code>capture.cjs</code> 与 <code>diagram.py</code> 学术配图），按“先引后见”自动写入规范图号、居中图题、<code>注：...</code> 图注与图后分析，强制图注同页不分离。</p>
+            </div>
+            <div class="cmd-chip">node scripts/capture.cjs plan.json shots</div>
+          </article>
+
+          <article class="feature-card">
+            <div>
               <div class="feature-icon">Σ</div>
               <h3>原生 Word 公式 & 开放式三线表</h3>
-              <p>免 Pandoc 将 LaTeX（含多行对齐 <code>aligned</code>、分段函数 <code>cases</code>、数学字体）转为 Word 原生可编辑 OMML 公式，并无损保留源码；内置七项排版防御，长表自动跨页重复表头。</p>
+              <p>免 Pandoc 将 LaTeX（含多行对齐 <code>aligned</code>、分段函数 <code>cases</code>、数学字体）转为 Word 原生可编辑 OMML 公式并无损保留源码；内置七项排版防御，长表自动跨页重复表头。</p>
             </div>
             <div class="cmd-chip">run.py formula check ../paper.json</div>
           </article>
@@ -1131,7 +1140,7 @@
           <article class="feature-card">
             <div>
               <div class="feature-icon">✓</div>
-              <h3>Fail-Closed 证据门禁与数据绑定</h3>
+              <h3>Fail-Closed 门禁与实验数据绑定</h3>
               <p>正文 <code>{{metric}}</code> 与表格可直接绑定本地 JSON / CSV 实验结果并核验 SHA-256，数据变更自动预警；缺少来源支撑的草稿会被拦截定稿，只出草稿与缺口清单。</p>
             </div>
             <div class="cmd-chip">run.py build ../paper.json --out ../paper-out</div>
@@ -1140,17 +1149,8 @@
           <article class="feature-card">
             <div>
               <div class="feature-icon">✎</div>
-              <h3>导师批注 Span-level 原生修订</h3>
-              <p>原件始终只读，扫描导师批注线程并在副本中按段内安全区段写入 Word 原生 <code>&lt;w:del&gt;</code>/<code>&lt;w:ins&gt;</code> 修订痕迹，避开已有引文域、脚注与超链接，附修改对照表。</p>
-            </div>
-            <div class="cmd-chip">run.py check "../论文初稿.docx" --summary</div>
-          </article>
-
-          <article class="feature-card">
-            <div>
-              <div class="feature-icon">⚡</div>
-              <h3>跨端分级降级 & 零安装网页试用</h3>
-              <p>统一纯标准库入口 <code>scripts/run.py</code> 自动寻址独立 <code>.venv</code> 与 UTF-8；无 LibreOffice 自动降级草稿模式，无本地环境直接复制提示词在 DeepSeek / Kimi / 豆包中使用。</p>
+              <h3>导师批注原生修订 & 跨端分级降级</h3>
+              <p>原件只读，按安全区段在副本写入 Word 原生 <code>&lt;w:del&gt;</code>/<code>&lt;w:ins&gt;</code> 修订痕迹并输出对照表；统一入口 <code>scripts/run.py</code> 自动适配 Tier 0–3 环境，无本地环境亦可在网页 AI 零安装试用。</p>
             </div>
             <div class="cmd-chip">run.py setup --check</div>
           </article>
@@ -1206,7 +1206,7 @@ py -3 scripts/run.py build examples/complete.json --out ../demo-final</pre>
               <div class="client-item"><strong>Cursor（项目级）</strong><code>.cursor/skills/course-design-paper/</code></div>
               <div class="client-item"><strong>OpenCode / Gemini CLI</strong><code>~/.opencode/skills/</code> 或 <code>~/.gemini/skills/</code></div>
             </div>
-            <p class="install-note">也可以直接从 <a href="https://github.com/duktig06/course-design-paper/releases/latest" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline">GitHub Releases</a> 下载 <code>course-design-paper-v1.1.0.zip</code> 解压放入技能目录。</p>
+            <p class="install-note">也可以直接从 <a href="https://github.com/duktig06/course-design-paper/releases/latest" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline">GitHub Releases</a> 下载最新版本的 <code>.zip</code> 安装包解压放入技能目录。</p>
           </div>
 
           <div class="install-panel" id="install-web">
@@ -1233,6 +1233,14 @@ py -3 scripts/run.py build examples/complete.json --out ../demo-final</pre>
         <div class="prompts-grid">
           <div class="prompt-card">
             <div class="prompt-card-head">
+              <h4>提交课设代码 + 论文 + 模板，自运行截图入稿</h4>
+              <button class="prompt-copy" data-copy="请用 course-design-paper 处理我的课程设计：源码在 ./project，论文初稿是 ./draft.md，学院模板在 ./模板.docx。请在隔离环境中运行项目并对核心界面或关键输出自动脱敏截图，按论文标准插入正文并配齐图号、图题、注：... 图注与结果分析，最后保留学校原封面输出可编辑 Word 与验收报告。">复制指令</button>
+            </div>
+            <p class="prompt-text">请用 course-design-paper 处理我的课程设计：源码在 ./project，论文初稿是 ./draft.md，学院模板在 ./模板.docx。请在隔离环境中运行项目并对核心界面或关键输出自动脱敏截图，按论文标准插入正文并配齐图号、图题、注：... 图注与结果分析，最后保留学校原封面输出可编辑 Word 与验收报告。</p>
+          </div>
+
+          <div class="prompt-card">
+            <div class="prompt-card-head">
               <h4>按自备学校模板排版毕业论文</h4>
               <button class="prompt-copy" data-copy="请用 course-design-paper 检查我的初稿和学院模板。先列出模板与任务书冲突的地方，再在副本中排版并保留原封面。核对文献编号和表格里的实验数据，交付可编辑的 Word、验收报告和待确认事项。">复制指令</button>
             </div>
@@ -1245,14 +1253,6 @@ py -3 scripts/run.py build examples/complete.json --out ../demo-final</pre>
               <button class="prompt-copy" data-copy="只读原稿，先列出导师批注内容与段落位置。只在副本中写入 Word 原生修订痕迹，并给出修改对照表；需要我补充实验数据或原文的地方保留批注，不要替我编造数值。">复制指令</button>
             </div>
             <p class="prompt-text">只读原稿，先列出导师批注内容与段落位置。只在副本中写入 Word 原生修订痕迹，并给出修改对照表；需要我补充实验数据或原文的地方保留批注，不要替我编造数值。</p>
-          </div>
-
-          <div class="prompt-card">
-            <div class="prompt-card-head">
-              <h4>仅做选题收窄与大纲规划（不生成 Word）</h4>
-              <button class="prompt-copy" data-copy="我想研究校园二手交易中的信息过期问题，目前只有题目和评分表。请列出两个可操作的研究问题、核心变量、所需实测记录与可能的反例，不要提前填写实验结果。">复制指令</button>
-            </div>
-            <p class="prompt-text">我想研究校园二手交易中的信息过期问题，目前只有题目和评分表。请列出两个可操作的研究问题、核心变量、所需实测记录与可能的反例，不要提前填写实验结果。</p>
           </div>
 
           <div class="prompt-card">

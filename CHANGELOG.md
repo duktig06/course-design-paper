@@ -39,7 +39,7 @@
 ### 核心修复与质量升级
 - **修复 Tier 2（无 LibreOffice）主链路死结**：`report.py --draft-only` 在 `stage == 'complete'` 时改为标记 `DraftNoPagination`（仅 `stage != 'complete'` 才标记 `Draft`），`audit.py` 与 `check_all.py` 将无 LibreOffice 导致的未缓存目录页码转为人工复核警告而非阻断错误，使 Windows / Tier 2 环境运行 `build examples/complete.json` 正常返回 `ok: true`；未完成初稿（如 `quickstart.md`）仍严格 Fail-Closed 拦截。
 - **修复改名目录运行自测报错**：`compat_harness.py` 将目录名与 `SKILL.md` 的 `name` 不一致从阻断错误降级为警告（`warnings`），避免用户解压 GitHub 自动源码包（如 `course-design-paper-main`）时 `selftest.py` 误报失败。
-- **强化正文纯净度与去 AI 味规范**：在 `SKILL.md`、`references/writing.md` 与 `网页AI通用提示词.md` 中明确隔离辅助台账与论文本体，禁止硬凑多余章节与机械清单体；`scripts/manuscript.py` 新增过程元信息泄漏（`[证据...]`、`对应评分项`、Emoji、Markdown 残留）、正文异常局部加粗、机械清单体及扩展 AI 套话自动检测。
+- **强化正文纯净度与去 AI 味规范**：在 `SKILL.md`、`references/writing.md` 与 `web-ai-prompt.md` 中明确隔离辅助台账与论文本体，禁止硬凑多余章节与机械清单体；`scripts/manuscript.py` 新增过程元信息泄漏（`[证据...]`、`对应评分项`、Emoji、Markdown 残留）、正文异常局部加粗、机械清单体及扩展 AI 套话自动检测。
 - **提升核心审计模块可读性**：为 `scripts/audit.py`、`scripts/evidence.py`、`scripts/cite.py` 补充 Python 类型标注、模块与函数文档字符串，并展开压缩单行代码。
 - **修复 CI 徽章与补全端到端构建验证**：主工作流 `.github/workflows/ci.yml` 聚焦 Linux（Tier 3）与 Windows（Tier 2）并新增真实 `run.py build` 冒烟验证；将排队较长的 macOS 检查拆分为独立工作流 `.github/workflows/macos-check.yml`（按需及 `v*` 标签触发）。
 
