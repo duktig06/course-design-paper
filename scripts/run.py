@@ -356,8 +356,35 @@ def main():
     if cmd == "extract":
         py_exe, _ = find_best_python(need_docx=True)
         if not rest:
-            print("用法: python scripts/run.py extract <学校模板.docx> [--output extracted_rules.json]")
+            print("用法: python scripts/run.py extract <学校模板.docx> [--output extracted_rules.json] [--as-preset-pr --preset-id myuni-thesis --school 校名]")
             return 2
+        if "--as-preset-pr" in rest:
+            ap = argparse.ArgumentParser(prog="run.py extract --as-preset-pr")
+            ap.add_argument("template", type=Path)
+            ap.add_argument("--as-preset-pr", action="store_true")
+            ap.add_argument("--preset-id", default="myuni-thesis")
+            ap.add_argument("--school", default="示例高校")
+            ap.add_argument("--paper-type", default="毕业论文")
+            ap.add_argument("--spec-url", default="")
+            ap.add_argument("--output", type=Path)
+            ea = ap.parse_args(rest)
+            tr = _exec_script(py_exe, "template.py", [str(ea.template), "--extract-rules"], capture=True)
+            if tr.returncode != 0:
+                print(tr.stderr or tr.stdout)
+                return tr.returncode
+            import presets as _presets
+            extracted = json.loads(tr.stdout)
+            scaffold = _presets.preset_from_extracted(
+                extracted, preset_id=ea.preset_id, school=ea.school, paper_type=ea.paper_type, spec_url=ea.spec_url
+            )
+            txt = json.dumps(scaffold, ensure_ascii=False, indent=2) + "\n"
+            if ea.output:
+                ea.output.parent.mkdir(parents=True, exist_ok=True)
+                ea.output.write_text(txt, encoding="utf-8")
+                print(json.dumps({"ok": True, "written": str(ea.output), "preset_id": ea.preset_id}, ensure_ascii=False))
+            else:
+                print(txt, end="")
+            return 0
         return _exec_script(py_exe, "template.py", [rest[0], "--extract-rules", *rest[1:]]).returncode
 
     if cmd in ("merge-front", "merge-back"):

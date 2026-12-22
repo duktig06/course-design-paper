@@ -1,0 +1,281 @@
+{
+  "id": "hutb-design",
+  "name": "湖南工商大学普通中文本科毕业设计",
+  "school": "湖南工商大学",
+  "paper_type": "毕业设计",
+  "degree_level": "普通本科（中文）",
+  "spec_version": "2023年修订版（须核对本届及本院最新通知）",
+  "spec_sources": [
+    "https://pjb.hutb.edu.cn/zljk/zlbz/content_83887",
+    "https://jwc.hutb.edu.cn/tzgg/content_89537"
+  ],
+  "applicability_notes": [
+    "仅适用于普通中文本科毕业论文/毕业设计；艺术设计类（6000字）、英语/法语等外语专业、研究生及继续教育有专门要求，请勿直接套用。",
+    "2026届及以后请同步核对教务处查重、答辩与 AI 工具使用说明表最新通知。",
+    "本预设仅包含公开版式规则，不含校徽、封面原件、诚信声明及版权使用授权书原表。"
+  ],
+  "user_assets": [
+    "学校指定本科毕业论文（设计）正式封面（含校徽/校名，按学院要求单独装订）",
+    "本届有效的《诚信声明》原件（无页码，签署栏由本人手写/处理）",
+    "本届有效的《版权使用授权书》原件（无页码，签署栏由本人手写/处理）",
+    "如使用 AI 辅助，按本届教务处通知填写《AI工具使用情况说明表》"
+  ],
+  "document_type": "毕业设计",
+  "outline": [
+    "1　绪论",
+    "2　需求分析与总体方案",
+    "3　系统/工程详细设计",
+    "4　实现与测试验证",
+    "5　总结与展望"
+  ],
+  "rules": [
+    {
+      "source": "湖南工商大学本科毕业论文（设计）管理规范（2023年修订版，https://pjb.hutb.edu.cn/zljk/zlbz/content_83887）",
+      "set": {
+        "cover": true,
+        "body_title": true,
+        "toc": true,
+        "toc_depth": 3,
+        "toc_page_num": "roman_restart",
+        "show_total": true,
+        "margins": [
+          3,
+          2.5,
+          3,
+          2
+        ],
+        "header": {
+          "text": "湖南工商大学毕业论文（设计）",
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 9,
+          "bold": false,
+          "align": "center",
+          "border_bottom": true,
+          "scope": "body"
+        },
+        "abstract": true,
+        "abstract_layout": "separate",
+        "abstract_page_num": "roman",
+        "abstract_heading": "内容摘要",
+        "abstract_en_heading": "ABSTRACT",
+        "keywords_layout": "block",
+        "abstract_title": {
+          "cn": "黑体",
+          "latin": "Times New Roman",
+          "pt": 14,
+          "bold": true,
+          "align": "center",
+          "exact": 22,
+          "before": 0,
+          "after": 22
+        },
+        "abstract_en_title": {
+          "cn": "黑体",
+          "latin": "Times New Roman",
+          "pt": 14,
+          "bold": true,
+          "align": "center",
+          "exact": 22,
+          "before": 0,
+          "after": 22
+        },
+        "toc_title": {
+          "cn": "黑体",
+          "latin": "Times New Roman",
+          "pt": 16,
+          "bold": true,
+          "align": "center",
+          "exact": 22,
+          "before": 6,
+          "after": 6
+        },
+        "toc_l1": {
+          "cn": "黑体",
+          "latin": "Times New Roman",
+          "pt": 14,
+          "bold": true,
+          "align": "left",
+          "exact": 22,
+          "before": 0,
+          "after": 0
+        },
+        "toc_l2": {
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 12,
+          "bold": true,
+          "align": "left",
+          "exact": 22,
+          "before": 0,
+          "after": 0
+        },
+        "toc_l3": {
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 12,
+          "bold": false,
+          "align": "left",
+          "exact": 22,
+          "before": 0,
+          "after": 0
+        },
+        "title": {
+          "cn": "黑体",
+          "latin": "Times New Roman",
+          "pt": 16,
+          "bold": true,
+          "align": "center",
+          "exact": 22,
+          "before": 22,
+          "after": 22
+        },
+        "body": {
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 12,
+          "bold": false,
+          "align": "justify",
+          "indent": 24,
+          "exact": 22,
+          "before": 0,
+          "after": 0
+        },
+        "h1": {
+          "cn": "黑体",
+          "latin": "Times New Roman",
+          "pt": 14,
+          "bold": true,
+          "align": "left",
+          "exact": 22,
+          "before": 0,
+          "after": 0
+        },
+        "h2": {
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 12,
+          "bold": true,
+          "align": "left",
+          "exact": 22,
+          "before": 0,
+          "after": 0
+        },
+        "h3": {
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 12,
+          "bold": false,
+          "align": "left",
+          "exact": 22,
+          "before": 0,
+          "after": 0
+        },
+        "caption": {
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 10.5,
+          "bold": true,
+          "align": "center",
+          "before": 0,
+          "after": 0,
+          "multiple": 1
+        },
+        "table_style": "three",
+        "table_header": {
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 10.5,
+          "bold": false,
+          "align": "center",
+          "before": 3,
+          "after": 3,
+          "multiple": 1
+        },
+        "table_cell": {
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 10.5,
+          "bold": false,
+          "align": "left",
+          "before": 3,
+          "after": 3,
+          "multiple": 1
+        },
+        "table_note": {
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 9,
+          "bold": false,
+          "align": "left",
+          "before": 3,
+          "after": 0,
+          "multiple": 1
+        },
+        "reference": {
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 12,
+          "bold": false,
+          "align": "justify",
+          "exact": 22,
+          "before": 0,
+          "after": 0
+        },
+        "appendix_numbering": "alpha",
+        "footnote_fmt": "circled",
+        "footnote_restart": "eachPage",
+        "words": [
+          15000,
+          null
+        ],
+        "title_chars": [
+          null,
+          20
+        ],
+        "abstract_words": [
+          200,
+          300
+        ],
+        "abstract_en_words": [
+          200,
+          300
+        ],
+        "keywords": [
+          3,
+          5
+        ],
+        "references": [
+          10,
+          null
+        ],
+        "foreign_references": [
+          1,
+          null
+        ]
+      }
+    }
+  ],
+  "criteria": [
+    {
+      "source": "湖南工商大学本科毕业论文（设计）管理规范（2023年修订版，https://pjb.hutb.edu.cn/zljk/zlbz/content_83887）",
+      "item": "普通中文本科毕业设计主体内容与证据完整（≥15000字）",
+      "status": "pending"
+    },
+    {
+      "source": "湖南工商大学本科毕业论文（设计）管理规范（2023年修订版，https://pjb.hutb.edu.cn/zljk/zlbz/content_83887）",
+      "item": "替换为学校本届正式封面、诚信声明及版权使用授权书原件并本人签署",
+      "status": "live"
+    },
+    {
+      "source": "教务处最新通知（https://jwc.hutb.edu.cn/tzgg/content_89537）",
+      "item": "核对本届学院细则、查重、答辩与 AI 使用说明要求",
+      "status": "live"
+    },
+    {
+      "source": "湖南工商大学本科毕业论文（设计）管理规范（2023年修订版，https://pjb.hutb.edu.cn/zljk/zlbz/content_83887）",
+      "item": "在 Microsoft Word / WPS 中更新全部域并检查双面打印版面与圈码脚注",
+      "status": "live"
+    }
+  ]
+}

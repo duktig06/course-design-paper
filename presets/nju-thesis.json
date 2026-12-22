@@ -1,0 +1,227 @@
+{
+  "id": "nju-thesis",
+  "name": "南京大学普通中文本科毕业论文（公开参考）",
+  "school": "南京大学",
+  "paper_type": "学位论文",
+  "degree_level": "普通本科（中文）",
+  "spec_version": "公开版式参考（请核对本校本届教务处最新细则）",
+  "spec_sources": [
+    "https://jw.nju.edu.cn/"
+  ],
+  "applicability_notes": [
+    "基于南京大学公开发布的本科毕业论文撰写规范提炼的纯格式规则，不含校徽、封面或声明原件。",
+    "各学院或本届教务处若有修订，请通过 teacher.extends 覆写差异项，并用 --keep-front 保留学校原封面。"
+  ],
+  "user_assets": [
+    "南京大学本届官方正式封面（含校徽/校名）",
+    "南京大学本届原创性声明与版权使用授权书原件"
+  ],
+  "document_type": "学位论文",
+  "outline": [
+    "1　绪论",
+    "2　相关研究与理论基础",
+    "3　研究方法与设计",
+    "4　结果与分析",
+    "5　结论与展望"
+  ],
+  "rules": [
+    {
+      "source": "南京大学本科毕业论文撰写规范（公开参考，https://jw.nju.edu.cn/）",
+      "set": {
+        "cover": true,
+        "body_title": true,
+        "toc": true,
+        "toc_depth": 3,
+        "toc_page_num": "roman_restart",
+        "show_total": false,
+        "margins": [
+          2.5,
+          2.5,
+          2.8,
+          2.2
+        ],
+        "abstract": true,
+        "abstract_layout": "separate",
+        "abstract_page_num": "roman",
+        "abstract_heading": "摘　要",
+        "abstract_en_heading": "Abstract",
+        "keywords_layout": "inline",
+        "toc_title": {
+          "cn": "黑体",
+          "latin": "Times New Roman",
+          "pt": 16,
+          "bold": true,
+          "align": "center",
+          "exact": 22,
+          "before": 6,
+          "after": 6
+        },
+        "toc_l1": {
+          "cn": "黑体",
+          "latin": "Times New Roman",
+          "pt": 14,
+          "bold": true,
+          "align": "left",
+          "exact": 22,
+          "before": 0,
+          "after": 0
+        },
+        "toc_l2": {
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 12,
+          "bold": false,
+          "align": "left",
+          "exact": 22,
+          "before": 0,
+          "after": 0
+        },
+        "toc_l3": {
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 12,
+          "bold": false,
+          "align": "left",
+          "exact": 22,
+          "before": 0,
+          "after": 0
+        },
+        "title": {
+          "cn": "黑体",
+          "latin": "Times New Roman",
+          "pt": 16,
+          "bold": true,
+          "align": "center",
+          "exact": 22,
+          "before": 12,
+          "after": 12
+        },
+        "body": {
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 12,
+          "bold": false,
+          "align": "justify",
+          "indent": 24,
+          "exact": 22,
+          "before": 0,
+          "after": 0
+        },
+        "h1": {
+          "cn": "黑体",
+          "latin": "Times New Roman",
+          "pt": 16,
+          "bold": true,
+          "align": "left",
+          "exact": 22,
+          "before": 12,
+          "after": 6
+        },
+        "h2": {
+          "cn": "黑体",
+          "latin": "Times New Roman",
+          "pt": 14,
+          "bold": true,
+          "align": "left",
+          "exact": 22,
+          "before": 6,
+          "after": 3
+        },
+        "h3": {
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 12,
+          "bold": true,
+          "align": "left",
+          "exact": 22,
+          "before": 3,
+          "after": 0
+        },
+        "caption": {
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 10.5,
+          "bold": true,
+          "align": "center",
+          "before": 3,
+          "after": 3,
+          "multiple": 1
+        },
+        "table_style": "three",
+        "table_header": {
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 10.5,
+          "bold": true,
+          "align": "center",
+          "before": 3,
+          "after": 3,
+          "multiple": 1
+        },
+        "table_cell": {
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 10.5,
+          "bold": false,
+          "align": "left",
+          "before": 3,
+          "after": 3,
+          "multiple": 1
+        },
+        "table_note": {
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 9,
+          "bold": false,
+          "align": "left",
+          "before": 3,
+          "after": 0,
+          "multiple": 1
+        },
+        "reference": {
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 10.5,
+          "bold": false,
+          "align": "justify",
+          "exact": 20,
+          "before": 0,
+          "after": 0
+        },
+        "appendix_numbering": "alpha",
+        "header": {
+          "text": "南京大学本科毕业论文（设计）",
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 9,
+          "bold": false,
+          "align": "center",
+          "border_bottom": true,
+          "scope": "body"
+        },
+        "words": [
+          10000,
+          null
+        ],
+        "references": [
+          15,
+          null
+        ],
+        "footnote_fmt": "decimal",
+        "footnote_restart": "eachPage"
+      }
+    }
+  ],
+  "criteria": [
+    {
+      "source": "南京大学本科毕业论文撰写规范（公开参考，https://jw.nju.edu.cn/）",
+      "item": "主体内容与实证依据完整（≥10000字，参考文献≥15条）",
+      "status": "pending"
+    },
+    {
+      "source": "南京大学本科毕业论文撰写规范（公开参考，https://jw.nju.edu.cn/）",
+      "item": "在副本中保留或替换为南京大学本届官方封面与原创性声明原件",
+      "status": "live"
+    }
+  ]
+}

@@ -1,258 +1,64 @@
-"""Three-layer architecture Layer 2: University & academic formatting rule presets.
-Contains ONLY public-specification formatting rules (fonts, sizes, margins, TOC, headers,
-numbering, tables). NEVER bundles school logos, seals, original Word templates, or official forms."""
+"""Three-layer architecture Layer 2: Declarative University & academic formatting rule presets.
+Loads pure formatting JSON presets from `presets/*.json` and validates them against `presets/schema.json`.
+NEVER bundles school logos, seals, original Word templates, or official forms."""
+from __future__ import annotations
+
 import argparse
 import copy
 import json
 from pathlib import Path
+import re
+import sys
 
-HUTB_GRAD_URL = 'https://pjb.hutb.edu.cn/zljk/zlbz/content_83887'
-HUTB_ANNUAL_URL = 'https://jwc.hutb.edu.cn/tzgg/content_86864'
-HUTB_2026_URL = 'https://jwc.hutb.edu.cn/tzgg/content_89537'
-
-
-def _hutb_grad_rules(kind='thesis'):
-    min_words = 15000 if kind == 'design' else 12000
-    src = f'湖南工商大学本科毕业论文（设计）管理规范（2023年修订版，{HUTB_GRAD_URL}）'
-    return {
-        'id': f'hutb-{kind}',
-        'name': '湖南工商大学普通中文本科毕业设计' if kind == 'design' else '湖南工商大学普通中文本科毕业论文',
-        'school': '湖南工商大学',
-        'paper_type': '毕业设计' if kind == 'design' else '毕业论文',
-        'degree_level': '普通本科（中文）',
-        'spec_version': '2023年修订版（须核对本届及本院最新通知）',
-        'spec_sources': [HUTB_GRAD_URL, HUTB_2026_URL],
-        'applicability_notes': [
-            '仅适用于普通中文本科毕业论文/毕业设计；艺术设计类（6000字）、英语/法语等外语专业、研究生及继续教育有专门要求，请勿直接套用。',
-            '2026届及以后请同步核对教务处查重、答辩与 AI 工具使用说明表最新通知。',
-            '本预设仅包含公开版式规则，不含校徽、封面原件、诚信声明及版权使用授权书原表。',
-        ],
-        'user_assets': [
-            '学校指定本科毕业论文（设计）正式封面（含校徽/校名，按学院要求单独装订）',
-            '本届有效的《诚信声明》原件（无页码，签署栏由本人手写/处理）',
-            '本届有效的《版权使用授权书》原件（无页码，签署栏由本人手写/处理）',
-            '如使用 AI 辅助，按本届教务处通知填写《AI工具使用情况说明表》',
-        ],
-        'document_type': '毕业设计' if kind == 'design' else '毕业论文',
-        'outline': (
-            ['1　绪论', '2　需求分析与总体方案', '3　系统/工程详细设计', '4　实现与测试验证', '5　总结与展望']
-            if kind == 'design'
-            else ['1　绪论', '2　文献综述与理论基础', '3　研究设计与方法', '4　实证分析与讨论', '5　结论与建议']
-        ),
-        'rules': [
-            {
-                'source': src,
-                'set': {
-                    'cover': True,
-                    'body_title': True,
-                    'toc': True,
-                    'toc_depth': 3,
-                    'toc_page_num': 'roman_restart',
-                    'show_total': True,
-                    'margins': [3, 2.5, 3, 2],
-                    'header': {
-                        'text': '湖南工商大学毕业论文（设计）',
-                        'cn': '宋体',
-                        'latin': 'Times New Roman',
-                        'pt': 9,
-                        'bold': False,
-                        'align': 'center',
-                        'border_bottom': True,
-                        'scope': 'body',
-                    },
-                    'abstract': True,
-                    'abstract_layout': 'separate',
-                    'abstract_page_num': 'roman',
-                    'abstract_heading': '内容摘要',
-                    'abstract_en_heading': 'ABSTRACT',
-                    'keywords_layout': 'block',
-                    'abstract_title': {'cn': '黑体', 'latin': 'Times New Roman', 'pt': 14, 'bold': True, 'align': 'center', 'exact': 22, 'before': 0, 'after': 22},
-                    'abstract_en_title': {'cn': '黑体', 'latin': 'Times New Roman', 'pt': 14, 'bold': True, 'align': 'center', 'exact': 22, 'before': 0, 'after': 22},
-                    'toc_title': {'cn': '黑体', 'latin': 'Times New Roman', 'pt': 16, 'bold': True, 'align': 'center', 'exact': 22, 'before': 6, 'after': 6},
-                    'toc_l1': {'cn': '黑体', 'latin': 'Times New Roman', 'pt': 14, 'bold': True, 'align': 'left', 'exact': 22, 'before': 0, 'after': 0},
-                    'toc_l2': {'cn': '宋体', 'latin': 'Times New Roman', 'pt': 12, 'bold': True, 'align': 'left', 'exact': 22, 'before': 0, 'after': 0},
-                    'toc_l3': {'cn': '宋体', 'latin': 'Times New Roman', 'pt': 12, 'bold': False, 'align': 'left', 'exact': 22, 'before': 0, 'after': 0},
-                    'title': {'cn': '黑体', 'latin': 'Times New Roman', 'pt': 16, 'bold': True, 'align': 'center', 'exact': 22, 'before': 22, 'after': 22},
-                    'body': {'cn': '宋体', 'latin': 'Times New Roman', 'pt': 12, 'bold': False, 'align': 'justify', 'indent': 24, 'exact': 22, 'before': 0, 'after': 0},
-                    'h1': {'cn': '黑体', 'latin': 'Times New Roman', 'pt': 14, 'bold': True, 'align': 'left', 'exact': 22, 'before': 0, 'after': 0},
-                    'h2': {'cn': '宋体', 'latin': 'Times New Roman', 'pt': 12, 'bold': True, 'align': 'left', 'exact': 22, 'before': 0, 'after': 0},
-                    'h3': {'cn': '宋体', 'latin': 'Times New Roman', 'pt': 12, 'bold': False, 'align': 'left', 'exact': 22, 'before': 0, 'after': 0},
-                    'caption': {'cn': '宋体', 'latin': 'Times New Roman', 'pt': 10.5, 'bold': True, 'align': 'center', 'before': 0, 'after': 0, 'multiple': 1},
-                    'table_style': 'three',
-                    'table_header': {'cn': '宋体', 'latin': 'Times New Roman', 'pt': 10.5, 'bold': False, 'align': 'center', 'before': 3, 'after': 3, 'multiple': 1},
-                    'table_cell': {'cn': '宋体', 'latin': 'Times New Roman', 'pt': 10.5, 'bold': False, 'align': 'left', 'before': 3, 'after': 3, 'multiple': 1},
-                    'table_note': {'cn': '宋体', 'latin': 'Times New Roman', 'pt': 9, 'bold': False, 'align': 'left', 'before': 3, 'after': 0, 'multiple': 1},
-                    'reference': {'cn': '宋体', 'latin': 'Times New Roman', 'pt': 12, 'bold': False, 'align': 'justify', 'exact': 22, 'before': 0, 'after': 0},
-                    'appendix_numbering': 'alpha',
-                    'footnote_fmt': 'circled',
-                    'footnote_restart': 'eachPage',
-                    'words': [min_words, None],
-                    'title_chars': [None, 20],
-                    'abstract_words': [200, 300],
-                    'abstract_en_words': [200, 300],
-                    'keywords': [3, 5],
-                    'references': [10, None],
-                    'foreign_references': [1, None],
-                },
-            }
-        ],
-        'criteria': [
-            {'source': src, 'item': f'普通中文本科{"毕业设计" if kind == "design" else "毕业论文"}主体内容与证据完整（≥{min_words}字）', 'status': 'pending'},
-            {'source': src, 'item': '替换为学校本届正式封面、诚信声明及版权使用授权书原件并本人签署', 'status': 'live'},
-            {'source': f'教务处最新通知（{HUTB_2026_URL}）', 'item': '核对本届学院细则、查重、答辩与 AI 使用说明要求', 'status': 'live'},
-            {'source': src, 'item': '在 Microsoft Word / WPS 中更新全部域并检查双面打印版面与圈码脚注', 'status': 'live'},
-        ],
-    }
+PRESETS_DIR = Path(__file__).resolve().parents[1] / 'presets'
+SCHEMA_PATH = PRESETS_DIR / 'schema.json'
+ID_PATTERN = re.compile(r'^[a-z0-9][a-z0-9-]{2,40}$')
 
 
-def _hutb_short_rules(kind='annual'):
-    is_course = kind == 'course'
-    src = f'湖南工商大学学年论文/课程设计规范（{HUTB_ANNUAL_URL}）'
-    return {
-        'id': f'hutb-{kind}',
-        'name': '湖南工商大学课程设计报告' if is_course else '湖南工商大学学年论文',
-        'school': '湖南工商大学',
-        'paper_type': '课程设计' if is_course else '学年论文',
-        'degree_level': '普通本科（中文）',
-        'spec_version': '2023级教务处通知附件1（须核对本院/课程最新要求）',
-        'spec_sources': [HUTB_ANNUAL_URL],
-        'applicability_notes': [
-            '学年论文常用“一、㈠、1.”层次，课程设计常用“1.、1.1、1.1.1”层次；如具体课程老师发了专用模板或评分表，以课程原表为准。',
-            '原规范未单列目录，默认 toc=false；如学院或老师要求加目录，可在 teacher.rules 中改设 toc=true。',
-            '本预设不含校徽封面与空白评审表原件，请在副本中保留学校原表。',
-        ],
-        'user_assets': [
-            '学校指定学年论文/课程设计封面原件（按附件要求单独 A3 白卡展开封面时另行排版）',
-            '学校指定末页空白评审表原件（不代填评审意见与成绩）',
-        ],
-        'document_type': '课程设计' if is_course else '学年论文',
-        'outline': (
-            ['1. 任务与需求分析', '2. 总体设计与方案选择', '3. 详细设计与实现', '4. 测试与结果分析', '5. 总结与体会']
-            if is_course
-            else ['一、研究背景与问题提出', '二、理论基础与文献评述', '三、现状与问题分析', '四、对策建议与讨论', '五、结论']
-        ),
-        'rules': [
-            {
-                'source': src,
-                'set': {
-                    'cover': True,
-                    'body_title': True,
-                    'toc': False,
-                    'show_total': True,
-                    'margins': [3, 2.5, 3, 2],
-                    'header': {
-                        'text': '湖南工商大学学年论文（课程设计）',
-                        'cn': '宋体',
-                        'latin': 'Times New Roman',
-                        'pt': 10.5,
-                        'bold': False,
-                        'align': 'center',
-                        'border_bottom': True,
-                        'scope': 'body',
-                    },
-                    'abstract': True,
-                    'abstract_layout': 'inline',
-                    'abstract_heading': '内容摘要',
-                    'abstract_en_heading': 'ABSTRACT',
-                    'keywords_layout': 'inline',
-                    'title': {'cn': '宋体', 'latin': 'Times New Roman', 'pt': 18, 'bold': False, 'align': 'center', 'exact': 24, 'before': 24, 'after': 24},
-                    'body': {'cn': '宋体', 'latin': 'Times New Roman', 'pt': 14, 'bold': False, 'align': 'justify', 'indent': 28, 'exact': 24, 'before': 0, 'after': 0},
-                    'h1': {'cn': '黑体', 'latin': 'Times New Roman', 'pt': 14, 'bold': False, 'align': 'left', 'exact': 24, 'before': 0, 'after': 0},
-                    'h2': {'cn': '黑体', 'latin': 'Times New Roman', 'pt': 14, 'bold': False, 'align': 'left', 'exact': 24, 'before': 0, 'after': 0},
-                    'h3': {'cn': '黑体', 'latin': 'Times New Roman', 'pt': 14, 'bold': False, 'align': 'left', 'exact': 24, 'before': 0, 'after': 0},
-                    'caption': {'cn': '宋体', 'latin': 'Times New Roman', 'pt': 10.5, 'bold': False, 'align': 'center', 'before': 0, 'after': 0, 'multiple': 1},
-                    'table_style': 'three',
-                    'table_header': {'cn': '宋体', 'latin': 'Times New Roman', 'pt': 10.5, 'bold': False, 'align': 'center', 'before': 3, 'after': 3, 'multiple': 1},
-                    'table_cell': {'cn': '宋体', 'latin': 'Times New Roman', 'pt': 10.5, 'bold': False, 'align': 'left', 'before': 3, 'after': 3, 'multiple': 1},
-                    'table_note': {'cn': '宋体', 'latin': 'Times New Roman', 'pt': 9, 'bold': False, 'align': 'left', 'before': 3, 'after': 0, 'multiple': 1},
-                    'reference': {'cn': '宋体', 'latin': 'Times New Roman', 'pt': 12, 'bold': False, 'align': 'justify', 'exact': 22, 'before': 0, 'after': 0},
-                    'footnote_fmt': 'decimal',
-                    'footnote_restart': 'eachPage',
-                    'words': [4000, None],
-                    'title_chars': [None, 25],
-                    'abstract_words': [250, 350],
-                    'keywords': [3, 5],
-                    'references': [5, None],
-                },
-            }
-        ],
-        'criteria': [
-            {'source': src, 'item': '主体内容与依据完整（≥4000字，实引文献≥5条）', 'status': 'pending'},
-            {'source': src, 'item': '替换为学校正式封面并在末页附空白评审表原件', 'status': 'live'},
-            {'source': src, 'item': '核对具体课程任务书与评分细则是否存在覆盖项', 'status': 'live'},
-        ],
-    }
+def validate_preset_data(data: dict, *, source_name: str = '<preset>') -> None:
+    """Validate a declarative preset dict against presets/schema.json constraints (pure stdlib)."""
+    schema = json.loads(SCHEMA_PATH.read_text('utf-8')) if SCHEMA_PATH.is_file() else {}
+    required = schema.get('required', [
+        'id', 'name', 'school', 'paper_type', 'degree_level', 'spec_version',
+        'spec_sources', 'applicability_notes', 'user_assets', 'document_type',
+        'outline', 'rules', 'criteria',
+    ])
+    if not isinstance(data, dict):
+        raise ValueError(f'{source_name}: 预设必须为 JSON 对象')
+    missing = [k for k in required if k not in data]
+    if missing:
+        raise ValueError(f'{source_name}: 缺少必需字段 {", ".join(missing)}')
+    if not isinstance(data['id'], str) or not ID_PATTERN.fullmatch(data['id']):
+        raise ValueError(f'{source_name}: id 格式非法 ({data["id"]!r})')
+    if not isinstance(data['outline'], list) or not data['outline']:
+        raise ValueError(f'{source_name}: outline 须为非空数组')
+    if not isinstance(data['rules'], list) or not data['rules']:
+        raise ValueError(f'{source_name}: rules 须为非空数组')
+    for idx, r in enumerate(data['rules']):
+        if not isinstance(r, dict) or not isinstance(r.get('source'), str) or not isinstance(r.get('set'), dict):
+            raise ValueError(f'{source_name}: rules[{idx}] 须含字符串 source 与对象 set')
+    for idx, c in enumerate(data['criteria']):
+        if not isinstance(c, dict) or not all(k in c for k in ('source', 'item', 'status')):
+            raise ValueError(f'{source_name}: criteria[{idx}] 缺少 source/item/status')
 
 
-def _gb_thesis_rules():
-    src = '通用中文学位论文排版参考（参照 GB/T 7713.1 常见高校体例，按本校规范覆盖）'
-    return {
-        'id': 'gb-thesis',
-        'name': '通用中文学位论文标准版式（任意高校起点）',
-        'school': '通用（无校徽）',
-        'paper_type': '学位论文',
-        'degree_level': '本科/硕士通用起点',
-        'spec_version': '通用参考版（务必对照本校模板与规范覆盖差异项）',
-        'spec_sources': [],
-        'applicability_notes': [
-            '适用于任意高校的中文学位论文初排，建议配合 template.py --extract-rules 从本校模板提取具体覆盖项。',
-            '无校徽、无学校声明原件；可在 front_pages 中填写文本或用 template.py --merge-front 保留学校原封面。',
-        ],
-        'user_assets': [
-            '本校正式封面、原创性声明与版权使用授权书原件',
-        ],
-        'document_type': '学位论文',
-        'outline': ['1　绪论', '2　相关研究与理论基础', '3　研究方法与设计', '4　结果与分析', '5　结论与展望'],
-        'rules': [
-            {
-                'source': src,
-                'set': {
-                    'cover': True,
-                    'body_title': True,
-                    'toc': True,
-                    'toc_depth': 3,
-                    'toc_page_num': 'roman_restart',
-                    'show_total': False,
-                    'margins': [2.5, 2.5, 2.5, 2.5],
-                    'abstract': True,
-                    'abstract_layout': 'separate',
-                    'abstract_page_num': 'roman',
-                    'abstract_heading': '摘　要',
-                    'abstract_en_heading': 'Abstract',
-                    'keywords_layout': 'inline',
-                    'toc_title': {'cn': '黑体', 'latin': 'Times New Roman', 'pt': 16, 'bold': True, 'align': 'center', 'exact': 22, 'before': 6, 'after': 6},
-                    'toc_l1': {'cn': '黑体', 'latin': 'Times New Roman', 'pt': 14, 'bold': True, 'align': 'left', 'exact': 22, 'before': 0, 'after': 0},
-                    'toc_l2': {'cn': '宋体', 'latin': 'Times New Roman', 'pt': 12, 'bold': False, 'align': 'left', 'exact': 22, 'before': 0, 'after': 0},
-                    'toc_l3': {'cn': '宋体', 'latin': 'Times New Roman', 'pt': 12, 'bold': False, 'align': 'left', 'exact': 22, 'before': 0, 'after': 0},
-                    'title': {'cn': '黑体', 'latin': 'Times New Roman', 'pt': 16, 'bold': True, 'align': 'center', 'exact': 22, 'before': 12, 'after': 12},
-                    'body': {'cn': '宋体', 'latin': 'Times New Roman', 'pt': 12, 'bold': False, 'align': 'justify', 'indent': 24, 'exact': 22, 'before': 0, 'after': 0},
-                    'h1': {'cn': '黑体', 'latin': 'Times New Roman', 'pt': 15, 'bold': True, 'align': 'left', 'exact': 22, 'before': 12, 'after': 6},
-                    'h2': {'cn': '黑体', 'latin': 'Times New Roman', 'pt': 14, 'bold': True, 'align': 'left', 'exact': 22, 'before': 6, 'after': 3},
-                    'h3': {'cn': '宋体', 'latin': 'Times New Roman', 'pt': 12, 'bold': True, 'align': 'left', 'exact': 22, 'before': 3, 'after': 0},
-                    'caption': {'cn': '宋体', 'latin': 'Times New Roman', 'pt': 10.5, 'bold': True, 'align': 'center', 'before': 3, 'after': 3, 'multiple': 1},
-                    'table_style': 'three',
-                    'table_header': {'cn': '宋体', 'latin': 'Times New Roman', 'pt': 10.5, 'bold': True, 'align': 'center', 'before': 3, 'after': 3, 'multiple': 1},
-                    'table_cell': {'cn': '宋体', 'latin': 'Times New Roman', 'pt': 10.5, 'bold': False, 'align': 'left', 'before': 3, 'after': 3, 'multiple': 1},
-                    'table_note': {'cn': '宋体', 'latin': 'Times New Roman', 'pt': 9, 'bold': False, 'align': 'left', 'before': 3, 'after': 0, 'multiple': 1},
-                    'reference': {'cn': '宋体', 'latin': 'Times New Roman', 'pt': 10.5, 'bold': False, 'align': 'justify', 'exact': 20, 'before': 0, 'after': 0},
-                    'appendix_numbering': 'alpha',
-                },
-            }
-        ],
-        'criteria': [
-            {'source': src, 'item': '按本校最新学位论文格式规范核对全部版式覆盖项', 'status': 'pending'},
-            {'source': src, 'item': '替换本校正式封面、原创性声明及授权书原件', 'status': 'live'},
-        ],
-    }
+def load_all_presets(presets_dir: Path = PRESETS_DIR) -> dict[str, dict]:
+    loaded: dict[str, dict] = {}
+    if not presets_dir.is_dir():
+        return loaded
+    for path in sorted(presets_dir.glob('*.json')):
+        if path.name == 'schema.json':
+            continue
+        data = json.loads(path.read_text('utf-8-sig'))
+        validate_preset_data(data, source_name=path.name)
+        pid = data['id']
+        if pid in loaded:
+            raise ValueError(f'重复的预设 ID: {pid} ({path.name})')
+        loaded[pid] = data
+    return loaded
 
 
-PRESETS = {
-    'hutb-thesis': _hutb_grad_rules('thesis'),
-    'hutb-design': _hutb_grad_rules('design'),
-    'hutb-annual': _hutb_short_rules('annual'),
-    'hutb-course': _hutb_short_rules('course'),
-    'gb-thesis': _gb_thesis_rules(),
-}
+PRESETS = load_all_presets()
 
 
 def list_presets():
@@ -275,6 +81,40 @@ def get_preset(preset_id):
     if preset_id not in PRESETS:
         raise ValueError(f'未知格式预设 {preset_id}，可选：{", ".join(PRESETS)}')
     return copy.deepcopy(PRESETS[preset_id])
+
+
+def preset_from_extracted(extracted: dict, *, preset_id: str = 'myuni-thesis', school: str = '示例高校', paper_type: str = '毕业论文', spec_url: str = '') -> dict:
+    """Build a PR-ready declarative preset scaffold from template.py --extract-rules JSON."""
+    rule_set = copy.deepcopy((extracted.get('teacher_rule') or {}).get('set') or {})
+    if not rule_set:
+        rule_set = {'margins': [2.5, 2.5, 2.5, 2.5], 'table_style': 'three'}
+    src = f'{school}{paper_type}格式规范（{spec_url or "请填入学校教务处公开规范链接"}）'
+    scaffold = {
+        'id': preset_id,
+        'name': f'{school}普通中文{paper_type}（公开参考）',
+        'school': school,
+        'paper_type': paper_type,
+        'degree_level': '普通本科（中文）',
+        'spec_version': '请填写适用届别与公开通知版本',
+        'spec_sources': [spec_url] if spec_url else [],
+        'applicability_notes': [
+            f'由 {school} 空白模板提取并脱敏生成，仅包含公开版式规则，不含校徽、封面或声明原件。',
+            '提交 PR 前请对照学校教务处公开规范核对所有字号、行距与页码字段。',
+        ],
+        'user_assets': [
+            f'{school}官方正式封面（含校徽/校名）',
+            f'{school}原创性声明与版权使用授权书原件',
+        ],
+        'document_type': paper_type,
+        'outline': ['1　绪论', '2　相关研究与理论基础', '3　研究方法与设计', '4　结果与分析', '5　结论与展望'],
+        'rules': [{'source': src, 'set': rule_set}],
+        'criteria': [
+            {'source': src, 'item': '主体内容、证据与引文完整', 'status': 'pending'},
+            {'source': src, 'item': f'在副本中保留{school}官方封面与声明页原件', 'status': 'live'},
+        ],
+    }
+    validate_preset_data(scaffold, source_name=f'{preset_id}.json')
+    return scaffold
 
 
 def apply_preset_to_draft(draft, preset_id, no_cover=False, cohort=''):
@@ -353,13 +193,14 @@ def build_preset_draft(preset_id, title='【待替换：论文题目】', no_cov
 
 
 if __name__ == '__main__':
-    import sys as _sys
-    if hasattr(_sys.stdout, 'reconfigure'):
-        try: _sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-        except Exception: pass
-    ap = argparse.ArgumentParser(description='University & academic formatting rule presets (no school assets bundled).')
+    for _stream in (sys.stdout, sys.stderr):
+        if hasattr(_stream, 'reconfigure'):
+            try: _stream.reconfigure(encoding='utf-8', errors='replace')
+            except Exception: pass
+    ap = argparse.ArgumentParser(description='Declarative university & academic formatting rule presets (presets/*.json).')
     sub = ap.add_subparsers(dest='cmd', required=True)
     sub.add_parser('list', help='List available formatting rule presets')
+    sub.add_parser('validate', help='Validate all presets/*.json files against presets/schema.json')
     p_show = sub.add_parser('show', help='Inspect a specific preset')
     p_show.add_argument('preset', choices=sorted(PRESETS))
     p_draft = sub.add_parser('draft', help='Create a starter draft JSON using a preset')
@@ -372,6 +213,9 @@ if __name__ == '__main__':
 
     if args.cmd == 'list':
         print(json.dumps(list_presets(), ensure_ascii=False, indent=2))
+    elif args.cmd == 'validate':
+        validated = load_all_presets()
+        print(json.dumps({'ok': True, 'validated_count': len(validated), 'presets': sorted(validated)}, ensure_ascii=False, indent=2))
     elif args.cmd == 'show':
         print(json.dumps(get_preset(args.preset), ensure_ascii=False, indent=2))
     elif args.cmd == 'draft':

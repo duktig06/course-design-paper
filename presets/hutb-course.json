@@ -1,0 +1,201 @@
+{
+  "id": "hutb-course",
+  "name": "湖南工商大学课程设计报告",
+  "school": "湖南工商大学",
+  "paper_type": "课程设计",
+  "degree_level": "普通本科（中文）",
+  "spec_version": "2023级教务处通知附件1（须核对本院/课程最新要求）",
+  "spec_sources": [
+    "https://jwc.hutb.edu.cn/tzgg/content_86864"
+  ],
+  "applicability_notes": [
+    "学年论文常用“一、㈠、1.”层次，课程设计常用“1.、1.1、1.1.1”层次；如具体课程老师发了专用模板或评分表，以课程原表为准。",
+    "原规范未单列目录，默认 toc=false；如学院或老师要求加目录，可在 teacher.rules 中改设 toc=true。",
+    "本预设不含校徽封面与空白评审表原件，请在副本中保留学校原表。"
+  ],
+  "user_assets": [
+    "学校指定学年论文/课程设计封面原件（按附件要求单独 A3 白卡展开封面时另行排版）",
+    "学校指定末页空白评审表原件（不代填评审意见与成绩）"
+  ],
+  "document_type": "课程设计",
+  "outline": [
+    "1. 任务与需求分析",
+    "2. 总体设计与方案选择",
+    "3. 详细设计与实现",
+    "4. 测试与结果分析",
+    "5. 总结与体会"
+  ],
+  "rules": [
+    {
+      "source": "湖南工商大学学年论文/课程设计规范（https://jwc.hutb.edu.cn/tzgg/content_86864）",
+      "set": {
+        "cover": true,
+        "body_title": true,
+        "toc": false,
+        "show_total": true,
+        "margins": [
+          3,
+          2.5,
+          3,
+          2
+        ],
+        "header": {
+          "text": "湖南工商大学学年论文（课程设计）",
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 10.5,
+          "bold": false,
+          "align": "center",
+          "border_bottom": true,
+          "scope": "body"
+        },
+        "abstract": true,
+        "abstract_layout": "inline",
+        "abstract_heading": "内容摘要",
+        "abstract_en_heading": "ABSTRACT",
+        "keywords_layout": "inline",
+        "title": {
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 18,
+          "bold": false,
+          "align": "center",
+          "exact": 24,
+          "before": 24,
+          "after": 24
+        },
+        "body": {
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 14,
+          "bold": false,
+          "align": "justify",
+          "indent": 28,
+          "exact": 24,
+          "before": 0,
+          "after": 0
+        },
+        "h1": {
+          "cn": "黑体",
+          "latin": "Times New Roman",
+          "pt": 14,
+          "bold": false,
+          "align": "left",
+          "exact": 24,
+          "before": 0,
+          "after": 0
+        },
+        "h2": {
+          "cn": "黑体",
+          "latin": "Times New Roman",
+          "pt": 14,
+          "bold": false,
+          "align": "left",
+          "exact": 24,
+          "before": 0,
+          "after": 0
+        },
+        "h3": {
+          "cn": "黑体",
+          "latin": "Times New Roman",
+          "pt": 14,
+          "bold": false,
+          "align": "left",
+          "exact": 24,
+          "before": 0,
+          "after": 0
+        },
+        "caption": {
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 10.5,
+          "bold": false,
+          "align": "center",
+          "before": 0,
+          "after": 0,
+          "multiple": 1
+        },
+        "table_style": "three",
+        "table_header": {
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 10.5,
+          "bold": false,
+          "align": "center",
+          "before": 3,
+          "after": 3,
+          "multiple": 1
+        },
+        "table_cell": {
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 10.5,
+          "bold": false,
+          "align": "left",
+          "before": 3,
+          "after": 3,
+          "multiple": 1
+        },
+        "table_note": {
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 9,
+          "bold": false,
+          "align": "left",
+          "before": 3,
+          "after": 0,
+          "multiple": 1
+        },
+        "reference": {
+          "cn": "宋体",
+          "latin": "Times New Roman",
+          "pt": 12,
+          "bold": false,
+          "align": "justify",
+          "exact": 22,
+          "before": 0,
+          "after": 0
+        },
+        "footnote_fmt": "decimal",
+        "footnote_restart": "eachPage",
+        "words": [
+          4000,
+          null
+        ],
+        "title_chars": [
+          null,
+          25
+        ],
+        "abstract_words": [
+          250,
+          350
+        ],
+        "keywords": [
+          3,
+          5
+        ],
+        "references": [
+          5,
+          null
+        ]
+      }
+    }
+  ],
+  "criteria": [
+    {
+      "source": "湖南工商大学学年论文/课程设计规范（https://jwc.hutb.edu.cn/tzgg/content_86864）",
+      "item": "主体内容与依据完整（≥4000字，实引文献≥5条）",
+      "status": "pending"
+    },
+    {
+      "source": "湖南工商大学学年论文/课程设计规范（https://jwc.hutb.edu.cn/tzgg/content_86864）",
+      "item": "替换为学校正式封面并在末页附空白评审表原件",
+      "status": "live"
+    },
+    {
+      "source": "湖南工商大学学年论文/课程设计规范（https://jwc.hutb.edu.cn/tzgg/content_86864）",
+      "item": "核对具体课程任务书与评分细则是否存在覆盖项",
+      "status": "live"
+    }
+  ]
+}

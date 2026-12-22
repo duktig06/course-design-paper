@@ -739,6 +739,23 @@ class PaperTests(unittest.TestCase):
         Report(d, self.root).build().save(out_docx)
         self.assertFalse(check(out_docx, d)['errors'])
 
+    def test_declarative_presets_schema_and_cross_school_extract_pr(self):
+        loaded = presets.load_all_presets()
+        for pid in ('gb-thesis', 'hutb-thesis', 'csu-thesis', 'whu-thesis', 'nju-thesis'):
+            self.assertIn(pid, loaded)
+        # Build a synthetic DOCX from csu-thesis preset and verify extract_rules + preset_from_extracted
+        csu_draft = presets.build_preset_draft('csu-thesis', title='跨校提取测试')
+        csu_draft['stage'] = 'complete'
+        csu_draft['claims'] = [{'text': '正文测试段落。', 'basis': 'provided', 'evidence': '合成'}]
+        csu_draft['blocks'] = [{'h': '1　绪论'}, '正文测试段落。']
+        csu_docx = self.root / 'csu_tpl.docx'
+        Report(csu_draft, self.root).build().save(csu_docx)
+        extracted = extract_rules(csu_docx)
+        scaffold = presets.preset_from_extracted(extracted, preset_id='demo-uni-thesis', school='示范大学')
+        presets.validate_preset_data(scaffold, source_name='demo-uni-thesis.json')
+        self.assertEqual(scaffold['id'], 'demo-uni-thesis')
+        self.assertEqual(scaffold['rules'][0]['set']['margins'], [2.5, 2.5, 3.0, 2.0])
+
     def test_openalex_second_author_cannot_replace_first(self):
         record = dict(title='Sample Study',publication_year=2020,
                       authorships=[dict(author=dict(display_name=n)) for n in ['John Doe','Alice Smith']])

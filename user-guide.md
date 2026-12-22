@@ -72,3 +72,13 @@ python scripts/run.py build sample.json --out sample-draft
 ## 升级与卸载
 
 关闭相关任务，备份自己的改动与续写目录，再移走技能文件夹。更新时使用干净目录，重新运行静态检查和离线测试。不要把个人项目或私有模板放进公开版。
+
+## 万字长论文实测耗时基准
+
+运行 `python3 tools/stress_bench.py --with-preview` 可在本地复现 17,200+ 字、28 页（含 3 图、4 表、3 组多行对齐 OMML 公式、独立中英文罗马页码摘要与附录）完整学位论文的端到端压测。实测参考（Apple Silicon / Python 3.12 / LibreOffice）：
+
+| 阶段 | 实测耗时 | 说明 |
+| --- | --- | --- |
+| Tier 2 生成可编辑 `.docx`（28 页 / 54 KB） | ~0.25 s | 纯 Python 生成 OMML 公式、三线表与多节页码 |
+| 静态一致性与结构审计 | ~0.49 s | OOXML、引文双向对账、样式与证据门禁 |
+| Tier 3 全量分页渲染 + 28 页 PNG + 验真 | ~5.06 s | 多轮 LibreOffice 回填目录真实页码与三线表矢量核验 |
