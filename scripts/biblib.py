@@ -1118,6 +1118,8 @@ def run_shared_command(a, *, cite_cli=False) -> int:
     if a.cmd == 'switch':
         result = switch_draft_style(a.draft, a.to, lib_path=a.lib, output_path=a.output, overwrite=a.overwrite)
     elif a.cmd == 'backlinks':
+        if not cite_cli:
+            print('提示: `bib backlinks` 已收敛至 `cite backlinks`，请优先使用 `python scripts/run.py cite backlinks ...`', file=sys.stderr)
         result = reverse_lookup(a.target, ref_filter=a.ref)
     elif a.cmd == 'detect-versions':
         records = load_records(a.source)

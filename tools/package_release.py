@@ -12,6 +12,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 ROOT = Path(__file__).resolve().parents[1]
 NAME = 'course-design-paper'
 sys.path.insert(0, str(ROOT / 'scripts'))
+from _version import VERSION as SSOT_VERSION
 from compat_harness import PACKAGE_FILES as FILES
 
 
@@ -24,12 +25,27 @@ def _check_gitignore_allows_all():
             raise ValueError(f'{rel} 未被 .gitignore 允许列表收录，推送 GitHub 时会被忽略')
 
 
+def _check_version_ssot():
+    version = SSOT_VERSION
+    skill_ver = re.search(r'^  version: "(\d+\.\d+\.\d+)"$', (ROOT/'SKILL.md').read_text('utf-8'), re.M)
+    if not skill_ver or skill_ver.group(1) != version:
+        raise ValueError(f'SKILL.md 版本与 scripts/_version.py ({version}) 不一致')
+    for rel in ('scripts/cite.py', 'scripts/evidence.py', 'scripts/report.py'):
+        txt = (ROOT/rel).read_text('utf-8')
+        if '_version' not in txt:
+            raise ValueError(f'{rel} 尚未引用 scripts/_version.py')
+    html_txt = (ROOT/'docs/index.html').read_text('utf-8')
+    if f'v{version}' not in html_txt:
+        raise ValueError(f'docs/index.html 版本徽章未同步为 v{version}')
+    bug_tpl = (ROOT/'.github/ISSUE_TEMPLATE/bug_report.yml').read_text('utf-8')
+    if f'v{version}' not in bug_tpl:
+        raise ValueError(f'.github/ISSUE_TEMPLATE/bug_report.yml 示例版本未同步为 v{version}')
+    return version
+
+
 def build():
     _check_gitignore_allows_all()
-    version = re.search(r'^  version: "(\d+\.\d+\.\d+)"$', (ROOT/'SKILL.md').read_text('utf-8'), re.M)
-    if not version:
-        raise ValueError('Missing version in SKILL.md')
-    version = version.group(1)
+    version = _check_version_ssot()
     buf = io.BytesIO()
     with ZipFile(buf, 'w') as package:
         for rel in sorted(FILES):
@@ -39,9 +55,6 @@ def build():
             data = src.read_bytes()
             if rel.endswith('.py'):
                 compile(data, rel, 'exec')
-            if rel in ('scripts/cite.py', 'scripts/evidence.py', 'scripts/report.py'):
-                if version.encode('ascii') not in data:
-                    raise ValueError(f'Check version in {rel}')
             item = ZipInfo(f'{NAME}/{rel}')
             item.create_system = 3
             item.external_attr = 0o100644 << 16

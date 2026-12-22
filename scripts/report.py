@@ -119,7 +119,8 @@ class Report:
         if not self.title: raise ValueError('Missing title')
         self.citation_style=data.get('citation_style','numeric')
         if self.citation_style not in ('numeric','author-year'):raise ValueError('citation_style 仅支持 numeric 或 author-year')
-        self.doc=Document(); self.doc.core_properties.version="1.1.0"; self.break_next=False; self.entries=[]
+        from _version import VERSION
+        self.doc=Document(); self.doc.core_properties.version=VERSION; self.break_next=False; self.entries=[]
         self.count={'figure':0,'table':0,'equation':0}
         self.app_count={'figure':0,'table':0,'equation':0}
         opts=self.rules if self.mode=='teacher' else data

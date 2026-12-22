@@ -267,6 +267,7 @@ SCRIPT_MAP = {
     "preview": ("preview.py", True),
     "report": ("report.py", True),
     "template": ("template.py", True),
+    "sanitize": ("sanitize.py", True),
     "cite": ("cite.py", False),
     "bib": ("biblib.py", False),
     "formula": ("native.py", True),
@@ -294,6 +295,7 @@ def main():
             "  formula     严格 LaTeX 公式语法检查与从 DOCX 提取保留的公式源码 (native.py)\n"
             "  bib         跨论文个人文献库、BibTeX 双向导入导出、格式一键切换、版本识别与反向引用查询 (biblib.py)\n"
             "  template    扫描、批注、修订、清理或合并模板\n"
+            "  sanitize    一键清理 DOCX 作者/扩展属性、图片 EXIF 与本地路径痕迹\n"
             "  cite / manuscript / session / selftest / compat\n"
         )
         return 0

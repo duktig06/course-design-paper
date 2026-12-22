@@ -674,6 +674,24 @@ class PaperTests(unittest.TestCase):
                         self.root,
                     )
 
+    def test_sanitize_docx_clears_metadata_and_paths(self):
+        from sanitize import sanitize_docx
+        src = self.root / 'dirty.docx'
+        dst = self.root / 'clean.docx'
+        doc = Document()
+        doc.core_properties.author = '张三'
+        doc.core_properties.last_modified_by = '李四'
+        doc.add_paragraph('路径示例 /Users/alice/secret/paper.docx 供测试。')
+        doc.save(src)
+        stats = sanitize_docx(src, dst)
+        self.assertGreaterEqual(stats['core_fields_cleared'], 2)
+        self.assertGreaterEqual(stats['paths_scrubbed'], 1)
+        clean_doc = Document(dst)
+        self.assertEqual(clean_doc.core_properties.author, '')
+        self.assertEqual(clean_doc.core_properties.last_modified_by, '')
+        self.assertNotIn('/Users/alice', clean_doc.paragraphs[0].text)
+        self.assertFalse(validate_ooxml(dst))
+
     def test_openalex_second_author_cannot_replace_first(self):
         record = dict(title='Sample Study',publication_year=2020,
                       authorships=[dict(author=dict(display_name=n)) for n in ['John Doe','Alice Smith']])

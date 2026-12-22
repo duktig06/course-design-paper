@@ -134,7 +134,7 @@ def doi(code: str) -> dict[str, Any]:
         raise ValueError('请输入单条 DOI')
     req = Request(
         'https://api.crossref.org/works/' + quote(cleaned, safe=''),
-        headers={'User-Agent': 'course-design-paper/1.1.0'},
+        headers={'User-Agent': f'course-design-paper/{__import__("_version").VERSION}'},
     )
     with urlopen(req, timeout=15) as resp:
         msg = json.load(resp)['message']

@@ -873,7 +873,8 @@ def verify_online_entry(entry_text: str, idx: int = 1, timeout: int = 12) -> dic
     url = ('https://api.crossref.org/works/'+quote(doi,safe='') if doi else
            'https://api.openalex.org/works?search='+quote(title,safe='')+'&per-page=3')
     try:
-        with urlopen(Request(url, headers={'User-Agent':'course-design-paper/1.1.0'}), timeout=timeout) as resp:
+        from _version import VERSION
+        with urlopen(Request(url, headers={'User-Agent': f'course-design-paper/{VERSION}'}), timeout=timeout) as resp:
             payload = json.load(resp)
         if doi:
             msg = payload['message']
