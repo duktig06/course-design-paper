@@ -1,0 +1,28 @@
+name: 贡献高校格式预设
+description: 提交某高校公开发布的课程设计或学位论文排版规则（严禁上传校徽、校名图或官方空白模板原件）
+title: "[高校预设] "
+body:
+  - type: markdown
+    attributes:
+      value: 本仓库严格遵守三层架构，仅收录公开的纯版式 JSON 规则（`presets/*.json`），**切勿上传学校校徽、校名图片或官方 Word 原表**。
+  - type: input
+    id: school
+    attributes:
+      label: 学校名称与适用培养层次
+      placeholder: 例如：某某大学 · 普通本科（中文）
+    validations:
+      required: true
+  - type: input
+    id: spec_url
+    attributes:
+      label: 教务处 / 研究生院公开规范链接
+      placeholder: https://...
+    validations:
+      required: true
+  - type: textarea
+    id: preset_json
+    attributes:
+      label: 脱敏后的预设 JSON（可用 run.py extract --as-preset-pr 生成）
+      description: 粘贴由 `python scripts/run.py extract "模板.docx" --as-preset-pr` 生成并核对后的 JSON。
+    validations:
+      required: true

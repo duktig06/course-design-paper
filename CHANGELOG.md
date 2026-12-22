@@ -2,6 +2,16 @@
 
 本文件记录 `course-design-paper` 各版本的主要变更。
 
+## [v1.3.0] - 2026-12-22
+
+### 出版级细节与生态完善（T-21 ～ T-27）
+- **高校模板合并加固（T-21）**：`merge_front` / `merge_back` 补齐 `word/numbering.xml` 编号定义合并、安全外部 `http(s)` 超链接保留，并新增 `--merge-dry-run` 预检诊断报告。
+- **批注修订覆盖扩展（T-22）**：`template.py` 安全区段修订覆盖扩展至表格单元格、页眉页脚及 `word/footnotes.xml` / `word/endnotes.xml` 脚注区。
+- **公式引擎深度强化（T-23）**：`native.py` 补齐 `\limits` / `\nolimits` 到 OMML `limLoc`（`undOvr` / `subSup`）的真实映射、修复 `\mathbf{\alpha}` / `\boldsymbol{\beta}` 等希腊符号嵌套解析，并为 `FormulaError` 补充源码行号与上下文片段。
+- **审稿降误报与学科自定义（T-24）**：`manuscript.py` 对统计检验语境（如 `p < 0.05`、置信区间、图表引用）豁免“显著提升”误杀，支持 `.cdp-lint.json` 规则开关与自定义白名单，并输出 `error` / `warning` / `style_hint` 严重度分级。
+- **学术绘图与数据绑定拓展（T-25 / T-26）**：`diagram.py` 在本机装有 `matplotlib` 时优先启用 300 DPI 高清/SVG 后端（支持误差棒与散点图），无 `matplotlib` 时平滑回退 Pillow；`cite.py verify-online` 新增 `CDP_CITE_CACHE` 本地缓存与瞬时错误指数退避重试；`data_bindings` 扩展原生 `.xlsx` 与只读 SQLite（单条 `SELECT`）绑定。
+- **社区化建设（T-27）**：新增 `ROADMAP.md` 与 `.github/ISSUE_TEMPLATE/preset_request.yml` 高校预设贡献模板。
+
 ## [v1.2.0] - 2026-12-22
 
 ### 核心体验跃升与闭环能力

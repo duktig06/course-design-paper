@@ -9,6 +9,7 @@
 !/SECURITY.md
 !/CONTRIBUTING.md
 !/CHANGELOG.md
+!/ROADMAP.md
 !/SKILL.md
 !/agents/
 !/agents/openai.yaml
@@ -73,3 +74,4 @@
 !/.github/ISSUE_TEMPLATE/
 !/.github/ISSUE_TEMPLATE/bug_report.yml
 !/.github/ISSUE_TEMPLATE/feature_request.yml
+!/.github/ISSUE_TEMPLATE/preset_request.yml

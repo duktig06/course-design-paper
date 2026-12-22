@@ -180,8 +180,50 @@ def _load_data_bindings(d: dict[str, Any], base_dir: Path | None) -> tuple[dict[
                     scalars[key] = _safe_format_binding(fmt_str, val, key)
                 else:
                     scalars[key] = str(val)
+        elif ext in ('.sqlite', '.db'):
+            import sqlite3
+            query = str(spec.get('query') or '').strip()
+            if not re.match(r'^SELECT\b', query, re.I) or ';' in query.rstrip(';'):
+                raise ValueError(f'数据绑定 "{key}" SQLite 仅允许单条只读 SELECT 查询: {rel}')
+            uri = f'file:{target.as_posix()}?mode=ro'
+            conn = sqlite3.connect(uri, uri=True)
+            try:
+                cur = conn.execute(query)
+                cols = [d[0] for d in (cur.description or [])]
+                fetched = cur.fetchall()
+            finally:
+                conn.close()
+            if not fetched:
+                raise ValueError(f'数据绑定 "{key}" SQLite 查询无结果: {rel}')
+            if len(fetched) == 1 and len(fetched[0]) == 1 and not spec.get('as_table'):
+                val = fetched[0][0]
+                fmt_str = spec.get('format')
+                scalars[key] = _safe_format_binding(fmt_str, val, key) if fmt_str else str(val)
+            else:
+                tables[key] = ([cols] if cols else []) + [[str(c) for c in row] for row in fetched]
+        elif ext == '.xlsx':
+            try:
+                import openpyxl  # type: ignore
+            except ImportError as exc:
+                raise ValueError(f'数据绑定 "{key}" 读取 .xlsx 需要 openpyxl（运行 setup --install --with-excel）') from exc
+            wb = openpyxl.load_workbook(target, read_only=True, data_only=True)
+            try:
+                sheet_name = spec.get('sheet') or wb.sheetnames[0]
+                ws = wb[sheet_name]
+                if spec.get('cell'):
+                    val = ws[str(spec['cell'])].value
+                    fmt_str = spec.get('format')
+                    scalars[key] = _safe_format_binding(fmt_str, val, key) if fmt_str else str(val)
+                else:
+                    rows = [[str(c if c is not None else '') for c in row] for row in ws.iter_rows(values_only=True)]
+                    rows = [r for r in rows if any(c.strip() for c in r)]
+                    if not rows:
+                        raise ValueError(f'数据绑定 "{key}" Excel 工作表为空: {rel}')
+                    tables[key] = rows
+            finally:
+                wb.close()
         else:
-            raise ValueError(f'数据绑定 "{key}" 仅支持 .json 或 .csv 文件: {rel}')
+            raise ValueError(f'数据绑定 "{key}" 仅支持 .json、.csv、.xlsx 或只读 .sqlite/.db 文件: {rel}')
 
         verified[key] = {'file': rel, 'sha256': sha, 'kind': 'table' if key in tables else 'scalar'}
     return scalars, tables, verified

@@ -56,8 +56,77 @@ def _fmt_num(v):
     return f'{v:.2f}'.rstrip('0').rstrip('.')
 
 
+def _try_matplotlib_chart(data, out, font_path):
+    """Optional 300 DPI Matplotlib publication-grade chart backend (falls back cleanly to Pillow if unavailable)."""
+    if data.get('backend') == 'pillow':
+        return None
+    try:
+        import matplotlib  # type: ignore
+        matplotlib.use('Agg')
+        import matplotlib.pyplot as plt  # type: ignore
+        from matplotlib import font_manager  # type: ignore
+    except ImportError:
+        return None
+
+    kind = data.get('chart')
+    if kind not in ('bar', 'grouped_bar', 'line', 'scatter'):
+        return None
+    if font_path and Path(font_path).is_file():
+        fp = font_manager.FontProperties(fname=str(font_path))
+    else:
+        fp = None
+    fig, ax = plt.subplots(figsize=(7.2, 4.4), dpi=300)
+    cats = data.get('categories', [])
+    series = data.get('series', [])
+    x = list(range(len(cats)))
+    if kind in ('bar', 'grouped_bar'):
+        n = max(1, len(series))
+        w = 0.72 / n
+        for idx, s in enumerate(series):
+            offs = [xi - 0.36 + w * (idx + 0.5) for xi in x]
+            yerr = s.get('yerr')
+            ax.bar(offs, s['values'], width=w * 0.92, label=s.get('name', f'S{idx+1}'), color=PALETTE[idx % len(PALETTE)], yerr=yerr, capsize=3 if yerr else 0)
+        ax.set_xticks(x)
+        ax.set_xticklabels(cats, fontproperties=fp)
+    elif kind == 'line':
+        for idx, s in enumerate(series):
+            yerr = s.get('yerr')
+            if yerr:
+                ax.errorbar(x, s['values'], yerr=yerr, marker='o', capsize=3, label=s.get('name', f'S{idx+1}'), color=PALETTE[idx % len(PALETTE)])
+            else:
+                ax.plot(x, s['values'], marker='o', label=s.get('name', f'S{idx+1}'), color=PALETTE[idx % len(PALETTE)])
+        ax.set_xticks(x)
+        ax.set_xticklabels(cats, fontproperties=fp)
+    elif kind == 'scatter':
+        for idx, s in enumerate(series):
+            xs = s.get('x', x)
+            ax.scatter(xs, s['values'], label=s.get('name', f'S{idx+1}'), color=PALETTE[idx % len(PALETTE)])
+    if data.get('title'):
+        ax.set_title(str(data['title']), fontproperties=fp, fontsize=12)
+    if data.get('xlabel'):
+        ax.set_xlabel(str(data['xlabel']), fontproperties=fp)
+    if data.get('ylabel'):
+        ax.set_ylabel(str(data['ylabel']), fontproperties=fp)
+    ax.grid(axis='y', linestyle='--', alpha=0.35)
+    ax.spines['top'].set_visible(False)
+    ax.spines['right'].set_visible(False)
+    if len(series) > 1 or any(s.get('name') for s in series):
+        ax.legend(prop=fp, frameon=False)
+    fig.tight_layout()
+    out_dir = Path(out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    ext = 'svg' if data.get('format') == 'svg' else 'png'
+    target = out_dir / f'chart.{ext}'
+    fig.savefig(target, dpi=300)
+    plt.close(fig)
+    return target
+
+
 def build_chart(data, out, font_path):
-    """Render a crisp, publication-ready grayscale-distinguishable academic chart (bar, grouped_bar, line)."""
+    """Render a crisp, publication-ready grayscale-distinguishable academic chart (bar, grouped_bar, line, scatter)."""
+    mpl_out = _try_matplotlib_chart(data, out, font_path)
+    if mpl_out is not None:
+        return mpl_out
     kind = data.get('chart')
     if kind not in ('bar', 'grouped_bar', 'line'):
         raise ValueError('chart 仅支持 bar、grouped_bar 或 line')

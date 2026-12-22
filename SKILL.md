@@ -3,7 +3,7 @@ name: course-design-paper
 description: 规划、撰写、续写或审校中文课设、实验报告、课程及学位论文，支持课设代码自运行实测截图与规范图注插图、可编辑 Word(.docx)排版、GB/T 7714/APA/IEEE 引文核验、OMML 公式、高校模板提取与批注修订。Plan, write, format, and audit Chinese academic papers, theses, and course designs (code capture, DOCX, citations, track changes). 不适用于纯编程开发、PPT/简历或非学术公文。
 compatibility: Tier 0 works text-only; full DOCX automation requires Python 3.10+ (python-docx, lxml, Pillow, pypdfium2); optional LibreOffice (pagination), openpyxl (Excel rubrics), Node.js + Playwright (screenshots).
 metadata:
-  version: "1.2.0"
+  version: "1.3.0"
   dependencies: "python>=3.10, python-docx>=1.1.2,<2, lxml>=5, Pillow>=10, pypdfium2>=4.30,<6; optional: openpyxl, libreoffice, playwright"
 ---
 

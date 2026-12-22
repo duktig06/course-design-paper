@@ -873,9 +873,41 @@ def verify_online_entry(entry_text: str, idx: int = 1, timeout: int = 12) -> dic
     url = ('https://api.crossref.org/works/'+quote(doi,safe='') if doi else
            'https://api.openalex.org/works?search='+quote(title,safe='')+'&per-page=3')
     try:
+        import hashlib as _hl
+        import os as _os
+        import time as _time
         from _version import VERSION
-        with urlopen(Request(url, headers={'User-Agent': f'course-design-paper/{VERSION}'}), timeout=timeout) as resp:
-            payload = json.load(resp)
+        cache_dir_env = _os.environ.get('CDP_CITE_CACHE', '').strip()
+        cache_file = None
+        if cache_dir_env:
+            cdir = Path(cache_dir_env)
+            cdir.mkdir(parents=True, exist_ok=True)
+            cache_file = cdir / (_hl.sha256(url.encode('utf-8')).hexdigest() + '.json')
+        if cache_file is not None and cache_file.is_file():
+            payload = json.loads(cache_file.read_text('utf-8'))
+        else:
+            payload = None
+            for attempt in range(3):
+                try:
+                    with urlopen(Request(url, headers={'User-Agent': f'course-design-paper/{VERSION}'}), timeout=timeout) as resp:
+                        payload = json.load(resp)
+                    break
+                except HTTPError as exc:
+                    if exc.code in (429, 500, 502, 503, 504) and attempt < 2:
+                        try:
+                            exc.close()
+                        except Exception:
+                            pass
+                        _time.sleep(0.2 * (2 ** attempt))
+                        continue
+                    raise
+                except TimeoutError:
+                    if attempt < 2:
+                        _time.sleep(0.1 * (2 ** attempt))
+                        continue
+                    raise
+            if cache_file is not None and payload is not None:
+                cache_file.write_text(json.dumps(payload, ensure_ascii=False), encoding='utf-8')
         if doi:
             msg = payload['message']
             authors = msg.get('author') or [{}]

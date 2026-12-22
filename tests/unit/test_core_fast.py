@@ -141,6 +141,29 @@ class FastUnitTests(unittest.TestCase):
             self.assertTrue(rep['dry_run'])
             self.assertEqual(rep['elements_selected'], 1)
 
+    def test_phase3_sqlite_readonly_data_binding(self):
+        import sqlite3
+        from citation_tokens import _load_data_bindings
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            db = root / 'bench.sqlite'
+            conn = sqlite3.connect(db)
+            conn.execute('CREATE TABLE metrics (name TEXT, score REAL)')
+            conn.execute("INSERT INTO metrics VALUES ('acc', 0.9456)")
+            conn.commit()
+            conn.close()
+            scalars, _, _ = _load_data_bindings(
+                {'data_bindings': {'acc': {'file': 'bench.sqlite', 'query': "SELECT score FROM metrics WHERE name='acc'", 'format': '{:.2%}'}}},
+                root,
+            )
+            self.assertEqual(scalars['acc'], '94.56%')
+            with self.assertRaises(ValueError):
+                _load_data_bindings(
+                    {'data_bindings': {'bad': {'file': 'bench.sqlite', 'query': 'DROP TABLE metrics'}}},
+                    root,
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
