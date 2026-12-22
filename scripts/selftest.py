@@ -692,6 +692,53 @@ class PaperTests(unittest.TestCase):
         self.assertNotIn('/Users/alice', clean_doc.paragraphs[0].text)
         self.assertFalse(validate_ooxml(dst))
 
+    def test_markdown_first_frontmatter_figure_attrs_and_runner_evidence(self):
+        from runner import run_command_evidence
+        import sys as _sys
+        ev_file = self.root / 'run-evidence.json'
+        ev = run_command_evidence(
+            [_sys.executable, '-c', 'print("metric=42 /Users/alice/secret")'],
+            cwd=self.root,
+            output_path=ev_file,
+        )
+        self.assertTrue(ev['ok'])
+        self.assertEqual(ev['exit_code'], 0)
+        self.assertIn('[REDACTED]', ev['stdout'])
+        self.assertNotIn('/Users/alice', ev['stdout'])
+
+        img_path = self.root / 'shot.png'
+        Image.new('RGB', (120, 80), 'white').save(img_path)
+        ev_json = self.root / 'evidence.json'
+        ev_json.write_text(json.dumps({
+            'stage': 'complete',
+            'claims': [{'text': '系统在回环测试下返回稳定指标。', 'basis': 'run', 'input': 'cmd', 'output': 'metric=42', 'evidence': 'run-evidence.json'}],
+        }, ensure_ascii=False), encoding='utf-8')
+        md_file = self.root / 'paper.md'
+        md_file.write_text(
+            '---\n'
+            'title: Markdown直出测试\n'
+            'document_type: 实验报告\n'
+            'author: 合成样例\n'
+            'toc: false\n'
+            'evidence: evidence.json\n'
+            'stage: complete\n'
+            '---\n'
+            '## 1　实测结果\n\n'
+            '系统在回环测试下返回稳定指标。\n\n'
+            '![运行界面截图](shot.png){width=10 note="本机回环实测。" lead="界面如{ref}所示。" analysis="由{ref}可见画面正常。"}\n',
+            encoding='utf-8',
+        )
+        d = from_markdown(md_file)
+        self.assertEqual(d['stage'], 'complete')
+        self.assertEqual(d['title'], 'Markdown直出测试')
+        self.assertEqual(d['meta']['name'], '合成样例')
+        fig = next(b for b in d['blocks'] if isinstance(b, dict) and 'figure' in b)
+        self.assertEqual(fig['width'], 10.0)
+        self.assertEqual(fig['note'], '本机回环实测。')
+        out_docx = self.root / 'md_out.docx'
+        Report(d, self.root).build().save(out_docx)
+        self.assertFalse(check(out_docx, d)['errors'])
+
     def test_openalex_second_author_cannot_replace_first(self):
         record = dict(title='Sample Study',publication_year=2020,
                       authorships=[dict(author=dict(display_name=n)) for n in ['John Doe','Alice Smith']])

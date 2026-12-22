@@ -1,0 +1,14 @@
+# Optional isolated Docker sandbox template for running untrusted coursework code
+# Build: docker build -f examples/Dockerfile.sandbox -t cdp-sandbox .
+# Run (no network, read-only project mount, non-root user):
+#   docker run --rm --network=none -v "$PWD/project:/work/src:ro" -v "$PWD/out:/work/out" cdp-sandbox
+FROM python:3.12-slim
+
+RUN useradd --create-home --uid 10001 runner
+WORKDIR /work
+USER runner
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUTF8=1
+
+CMD ["python3", "-m", "pytest", "-q"]

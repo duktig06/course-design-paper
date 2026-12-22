@@ -113,10 +113,55 @@ def _extract_ref_title(ref_text):
     return parts[1].strip() if len(parts) > 1 else cleaned[:60]
 
 
+def _parse_frontmatter(lines):
+    """Parse optional leading YAML-like frontmatter (--- ... ---) using stdlib only."""
+    if len(lines) < 3 or lines[0].strip() != '---':
+        return {}, lines
+    end_idx = None
+    for idx in range(1, len(lines)):
+        if lines[idx].strip() == '---':
+            end_idx = idx
+            break
+    if end_idx is None:
+        return {}, lines
+    fm = {}
+    for raw_ln in lines[1:end_idx]:
+        ln = raw_ln.strip()
+        if not ln or ln.startswith('#') or ':' not in ln:
+            continue
+        k, v = ln.split(':', 1)
+        k = k.strip()
+        v = v.strip()
+        if (v.startswith('"') and v.endswith('"')) or (v.startswith("'") and v.endswith("'")):
+            v = v[1:-1]
+        elif v.lower() in ('true', 'false'):
+            v = v.lower() == 'true'
+        fm[k] = v
+    return fm, lines[end_idx + 1:]
+
+
+def _parse_figure_attrs(attr_str):
+    """Parse Pandoc/Quarto-style figure attributes: {width=12 note="..." lead="..." analysis="..." label="..."}."""
+    attrs = {}
+    if not attr_str:
+        return attrs
+    for m in re.finditer(r'([A-Za-z_][A-Za-z0-9_-]*)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s}]+))', attr_str):
+        val = m.group(2) if m.group(2) is not None else (m.group(3) if m.group(3) is not None else m.group(4))
+        attrs[m.group(1)] = val
+    return attrs
+
+
 def from_markdown(md_path, profile='generic', title=None, doc_type=None):
-    """Convert a clean Markdown manuscript into a schema-valid draft JSON (always stage='draft')."""
-    raw = Path(md_path).read_text('utf-8-sig')
-    lines = raw.splitlines()
+    """Convert a Markdown manuscript (with optional YAML frontmatter, figure attrs, sibling evidence/bib) into draft JSON."""
+    md_file = Path(md_path).resolve()
+    raw = md_file.read_text('utf-8-sig')
+    frontmatter, lines = _parse_frontmatter(raw.splitlines())
+    if frontmatter.get('profile') in ('generic', 'teacher') and profile == 'generic':
+        profile = frontmatter['profile']
+    if not title and isinstance(frontmatter.get('title'), str) and frontmatter['title'].strip():
+        title = frontmatter['title'].strip()
+    if not doc_type and isinstance(frontmatter.get('document_type'), str) and frontmatter['document_type'].strip():
+        doc_type = frontmatter['document_type'].strip()
 
     # Preserve original line numbers and exclude literal blocks from structural scans.
     body_lines = lines.copy()
@@ -161,10 +206,10 @@ def from_markdown(md_path, profile='generic', title=None, doc_type=None):
     fn_map = {k: idx for idx, k in enumerate(fn_order, 1)}
     footnotes = [fn_defs[k] for k in fn_order]
 
-    # Determine heading shift if document starts with a single top-level # Title
+    # Determine heading shift if document starts with a single top-level # Title or uses frontmatter title with ## chapters
     h1_count = sum(1 for ln in headings if re.match(r'^#\s+\S', ln))
     h2_count = sum(1 for ln in headings if re.match(r'^##\s+\S', ln))
-    shift = 1 if (h1_count == 1 and h2_count >= 1 and re.match(r'^#\s+', headings[0])) else 0
+    shift = 1 if ((h1_count == 1 and h2_count >= 1 and re.match(r'^#\s+', headings[0])) or (h1_count == 0 and h2_count >= 1 and bool(frontmatter.get('title')))) else 0
     detected_title = None
 
     data = build_draft(profile, title or '【待替换：论文或课设题目】', doc_type)
@@ -261,18 +306,24 @@ def from_markdown(md_path, profile='generic', title=None, doc_type=None):
             i += 1
             continue
 
-        # Markdown image -> figure block
-        img_m = re.fullmatch(r'!\[([^\]]*)\]\(([^)]+)\)', s)
+        # Markdown image -> figure block (supports optional {width=12 note="..." lead="..." analysis="..." label="..."})
+        img_m = re.fullmatch(r'!\[([^\]]*)\]\(([^)]+)\)(?:\s*\{(.+)\})?', s)
         if img_m:
             cap = img_m.group(1).strip() or '【待替换：图题】'
             fpath = img_m.group(2).strip()
-            target_blocks().append({
+            attrs = _parse_figure_attrs(img_m.group(3) or '')
+            fig_block = {
                 'figure': cap,
                 'file': fpath,
-                'width': 13,
-                'lead': '【待替换：说明引入背景，如{ref}所示。】',
-                'analysis': '【待替换：结合{ref}说明实测结果与局限。】',
-            })
+                'width': float(attrs['width']) if attrs.get('width') and re.fullmatch(r'\d+(?:\.\d+)?', attrs['width']) else 13,
+                'lead': attrs.get('lead') or '【待替换：说明引入背景，如{ref}所示。】',
+                'analysis': attrs.get('analysis') or '【待替换：结合{ref}说明实测结果与局限。】',
+            }
+            if attrs.get('note'):
+                fig_block['note'] = attrs['note']
+            if attrs.get('label'):
+                fig_block['label'] = attrs['label']
+            target_blocks().append(fig_block)
             i += 1
             continue
 
@@ -370,6 +421,39 @@ def from_markdown(md_path, profile='generic', title=None, doc_type=None):
     if not data['blocks']:
         data['blocks'] = [{'h': '1　绪论'}, '【待替换：撰写正文。】']
 
+    # Apply optional frontmatter metadata, stage, evidence file, and BibTeX references (Markdown-First)
+    for meta_key in ('name', 'author', 'school', 'college', 'course', 'major', 'teacher', 'date'):
+        if isinstance(frontmatter.get(meta_key), str) and frontmatter[meta_key].strip():
+            target_k = 'name' if meta_key == 'author' else meta_key
+            data['meta'][target_k] = frontmatter[meta_key].strip()
+    if isinstance(frontmatter.get('toc'), bool) and data.get('profile') == 'generic':
+        data['toc'] = frontmatter['toc']
+    if isinstance(frontmatter.get('evidence'), str) and frontmatter['evidence'].strip():
+        ev_path = (md_file.parent / frontmatter['evidence'].strip()).resolve()
+        if not ev_path.is_relative_to(md_file.parent):
+            raise ValueError(f'frontmatter evidence 文件必须位于 Markdown 同目录内: {frontmatter["evidence"]}')
+        if not ev_path.is_file():
+            raise ValueError(f'frontmatter evidence 文件不存在: {frontmatter["evidence"]}')
+        ev_data = json.loads(ev_path.read_text('utf-8-sig'))
+        if isinstance(ev_data.get('claims'), list):
+            data['claims'] = ev_data['claims']
+        if isinstance(ev_data.get('sources'), list):
+            data['sources'] = ev_data['sources']
+        if isinstance(ev_data.get('data_bindings'), dict):
+            data['data_bindings'] = ev_data['data_bindings']
+        if isinstance(ev_data.get('stage'), str) and ev_data['stage'] in ('plan', 'draft', 'complete'):
+            data['stage'] = ev_data['stage']
+    if isinstance(frontmatter.get('refs'), str) and frontmatter['refs'].strip() and not data['references']:
+        bib_path = (md_file.parent / frontmatter['refs'].strip()).resolve()
+        if bib_path.is_relative_to(md_file.parent) and bib_path.is_file():
+            import cite
+            imported = cite.import_refs(bib_path)
+            data['references'] = imported.get('references', [])
+            if not data['sources']:
+                data['sources'] = imported.get('sources', [])
+    if frontmatter.get('stage') in ('plan', 'draft', 'complete') and data['claims'] and not any('【待替换' in str(c.get('text', '')) for c in data['claims']):
+        data['stage'] = frontmatter['stage']
+
     # Auto-detect author-year citation style if references exist without numeric citations in body
     if data['references']:
         body_blob = '\n'.join(b for b in data['blocks'] if isinstance(b, str))
@@ -377,6 +461,14 @@ def from_markdown(md_path, profile='generic', title=None, doc_type=None):
         has_ay = bool(re.search(r'[（(][^）()]{2,80}(?:19|20)\d{2}[a-z]?[）)]', body_blob))
         if has_ay and not has_numeric:
             data['citation_style'] = 'author-year'
+    if isinstance(frontmatter.get('preset'), str) and frontmatter['preset'].strip():
+        import presets
+        data = presets.apply_preset_to_draft(
+            data,
+            frontmatter['preset'].strip(),
+            no_cover=bool(frontmatter.get('no_cover', False)),
+            cohort=str(frontmatter.get('cohort', '')),
+        )
     return data
 
 

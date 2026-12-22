@@ -75,9 +75,11 @@ def _run_utf8(cmd, timeout=120, merge_stderr=True):
     )
 
 
-def install_venv(venv_dir, with_excel=False):
-    """Create or reuse an isolated .venv and install required Python packages (never touches global Python)."""
+def install_venv(venv_dir, with_excel=False, minimal=False, use_lock=False):
+    """Create or reuse an isolated .venv and install required Python packages (never touches global Python).
+    Rolls back newly created venv directory cleanly if package installation fails."""
     venv_dir = Path(venv_dir).resolve()
+    existed_before = venv_dir.exists()
     uv = shutil.which("uv")
     steps = []
     py_exe = doctor.venv_python(venv_dir)
@@ -96,20 +98,31 @@ def install_venv(venv_dir, with_excel=False):
             res = _run_utf8(cmd, timeout=180)
         steps.append(dict(step="create_venv", cmd=cmd, returncode=res.returncode, output=res.stdout[-500:]))
         if res.returncode != 0:
-            return dict(ok=False, venv=str(venv_dir), steps=steps, error="创建虚拟环境失败")
+            if not existed_before and venv_dir.exists():
+                shutil.rmtree(venv_dir, ignore_errors=True)
+            return dict(ok=False, venv=str(venv_dir), steps=steps, error="创建虚拟环境失败（已自动清理半成品目录）")
 
     if not py_exe.is_file():
         return dict(ok=False, venv=str(venv_dir), steps=steps, error="虚拟环境缺少 Python 可执行文件")
 
+    if minimal:
+        req_file = SCRIPT_DIR / "requirements-minimal.txt"
+    elif use_lock and (SCRIPT_DIR / "requirements.lock").is_file():
+        req_file = SCRIPT_DIR / "requirements.lock"
+    else:
+        req_file = REQ_FILE
     cmd = [uv, "pip", "install", "--python", str(py_exe)] if uv else [str(py_exe), "-m", "pip", "install"]
-    cmd.extend(["-r", str(REQ_FILE)])
+    cmd.extend(["-r", str(req_file)])
     if with_excel:
         cmd.append("openpyxl")
     res = _run_utf8(cmd, timeout=300)
     steps.append(dict(step="install_packages", cmd=cmd, returncode=res.returncode, output=res.stdout[-800:]))
     if res.returncode != 0:
-        return dict(ok=False, venv=str(venv_dir), python=str(py_exe), steps=steps, error="依赖安装失败（如处于无网或受限环境，将自动降级为 Tier 1/Tier 0）")
-    return dict(ok=True, venv=str(venv_dir), python=str(py_exe), steps=steps)
+        if not existed_before and venv_dir.exists():
+            shutil.rmtree(venv_dir, ignore_errors=True)
+        return dict(ok=False, venv=str(venv_dir), python=str(py_exe), steps=steps, rolled_back=not existed_before,
+                    error="依赖安装失败（已回滚新建的虚拟环境；如处于无网或受限环境，将自动降级为 Tier 1/Tier 0）")
+    return dict(ok=True, venv=str(venv_dir), python=str(py_exe), profile="minimal" if minimal else ("locked" if use_lock else "standard"), steps=steps)
 
 
 def verify_environment(py_exe=None):
@@ -224,6 +237,8 @@ if __name__ == "__main__":
     ap.add_argument("--install", action="store_true", help="Create/reuse an isolated .venv and install Python dependencies (requires user authorization)")
     ap.add_argument("--venv", type=Path, default=Path(".venv"), help="Target isolated virtual environment path (default: ./.venv)")
     ap.add_argument("--with-excel", action="store_true", help="Also install openpyxl for Excel grading rubrics")
+    ap.add_argument("--minimal", action="store_true", help="Install minimal Tier 1->2 profile (python-docx + lxml only)")
+    ap.add_argument("--lock", action="store_true", help="Install pinned versions from scripts/requirements.lock")
     ap.add_argument("--verify", action="store_true", help="Generate and verify a synthetic Word document in a temporary directory")
     ap.add_argument("--python", type=Path, help="Explicit Python executable to use for --verify")
     args = ap.parse_args()
@@ -240,7 +255,7 @@ if __name__ == "__main__":
         result["install_hints"] = _os_install_hints(info["os"], info["missing"], info["uv"])
 
     if args.install:
-        inst = install_venv(args.venv, with_excel=args.with_excel)
+        inst = install_venv(args.venv, with_excel=args.with_excel, minimal=args.minimal, use_lock=args.lock)
         result["install"] = inst
         if not inst["ok"]:
             print(json.dumps(result, ensure_ascii=False, indent=2))

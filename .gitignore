@@ -28,6 +28,8 @@
 !/scripts/*.py
 !/scripts/capture.cjs
 !/scripts/requirements.txt
+!/scripts/requirements.lock
+!/scripts/requirements-minimal.txt
 !/tools/
 !/tools/*.py
 !/.github/
@@ -43,6 +45,7 @@
 !/examples/complete.json
 !/examples/compliance-report.md
 !/examples/banner.jpg
+!/examples/Dockerfile.sandbox
 !/.github/ISSUE_TEMPLATE/
 !/.github/ISSUE_TEMPLATE/bug_report.yml
 !/.github/ISSUE_TEMPLATE/feature_request.yml

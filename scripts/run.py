@@ -106,56 +106,87 @@ def _resolve_out_dir(out_dir: Path, overwrite: bool, auto_version: bool) -> Path
     return None
 
 
+def _prepare_markdown_ir(md_path: Path, py_exe: str, out_dir: Path, preset: str | None) -> tuple[Path | None, str | None]:
+    """Compile a Markdown-First manuscript into a temporary internal IR JSON inside md_path.parent."""
+    import tempfile
+    tmp_ir = md_path.parent / f".cdp_ir_{md_path.stem}_{os.getpid()}.json"
+    init_args = ["--from-md", str(md_path), "--output", str(tmp_ir)]
+    if preset:
+        init_args.extend(["--preset", preset])
+    res = _exec_script(py_exe, "init_draft.py", init_args, capture=True)
+    if res.returncode != 0 or not tmp_ir.is_file():
+        return None, (res.stdout + "\n" + res.stderr).strip()[-800:]
+    return tmp_ir, None
+
+
 def run_build_pipeline(args):
+    from diagnostics import emit_error
     draft = Path(args.draft).resolve()
     raw_out = Path(args.out).resolve()
     if not draft.is_file():
-        print(json.dumps({"ok": False, "error": f"找不到草稿文件: {draft}"}, ensure_ascii=False))
-        return 1
+        return emit_error(f"找不到草稿文件: {draft}", code="FILE_NOT_FOUND", location=str(draft), fix_hint="确认 .json 或 .md 路径是否正确")
     out_dir = _resolve_out_dir(raw_out, overwrite=bool(args.overwrite), auto_version=bool(args.auto_version))
     if out_dir is None:
-        print(json.dumps({
-            "ok": False,
-            "error": f"输出目录已存在: {raw_out}（请换用新目录名，或传入 --overwrite 覆盖 / --auto-version 自动递增目录名）",
-        }, ensure_ascii=False))
-        return 1
+        return emit_error(
+            f"输出目录已存在: {raw_out}",
+            code="OUTPUT_EXISTS",
+            location=str(raw_out),
+            fix_hint="请换用新目录名，或传入 --overwrite 覆盖 / --auto-version 自动递增目录名",
+        )
 
     template = Path(args.template).resolve() if args.template else None
     if bool(template) != (args.keep_front or args.keep_back):
-        print(json.dumps({"ok": False, "error": "--template 需与 --keep-front 或 --keep-back 一起使用"}, ensure_ascii=False))
-        return 2
+        return emit_error("--template 需与 --keep-front 或 --keep-back 一起使用", code="INVALID_ARGS", location="build", fix_hint="同时传入 --template 和 --keep-front/--keep-back", exit_code=2)
     if template and not template.is_file():
-        print(json.dumps({"ok": False, "error": f"找不到学校模板文件: {template}"}, ensure_ascii=False))
-        return 1
+        return emit_error(f"找不到学校模板文件: {template}", code="FILE_NOT_FOUND", location=str(template), fix_hint="核对学校模板 .docx 路径")
     merges = (
         ("front", args.keep_front, "--front-until", args.front_until, "已保留学校模板前置封面与声明页"),
         ("back", args.keep_back, "--back-from", args.back_from, "已保留学校模板末页评审表/附页"),
     )
     for side, keep, option, index, _ in merges:
         if index is not None and (not keep or index < 1):
-            print(json.dumps({"ok": False, "error": f"{option} 需配合 --keep-{side} 使用，且从 1 开始"}, ensure_ascii=False))
-            return 2
+            return emit_error(f"{option} 需配合 --keep-{side} 使用，且从 1 开始", code="INVALID_ARGS", location="build", fix_hint=f"同时传入 --keep-{side} 与正整数索引", exit_code=2)
 
     py_exe, has_docx = find_best_python(need_docx=True)
     doc_probe = _exec_script(py_exe, "doctor.py", [], capture=True)
     if doc_probe.returncode != 0:
-        print(json.dumps({"ok": False, "error": "环境探测失败: " + doc_probe.stderr}, ensure_ascii=False))
-        return 1
+        return emit_error("环境探测失败: " + doc_probe.stderr, code="DOCTOR_FAILED", location="doctor")
     env_info = json.loads(doc_probe.stdout)
     tier = env_info.get("tier", 1)
 
     if not has_docx or not env_info["capabilities"]["docx_build_and_edit"]:
         print(json.dumps({
             "ok": False,
+            "code": "MISSING_DOCX_DEPS",
+            "severity": "error",
+            "location": "environment",
             "tier": tier,
             "tier_label": env_info.get("tier_label"),
+            "message": "当前环境缺少 Word 生成依赖（python-docx/lxml/Pillow）或 Python < 3.10",
             "error": "当前环境缺少 Word 生成依赖（python-docx/lxml/Pillow）或 Python < 3.10",
+            "fix_hint": "python scripts/run.py setup --install --venv .venv --verify",
             "next_actions": [
                 "先征得用户同意，然后运行: python scripts/run.py setup --install --venv .venv --verify",
                 "若环境无法安装依赖，请自动降级为 Tier 1/Tier 0：交付 Markdown 正文、引文核对结果与手工排版清单。",
             ],
         }, ensure_ascii=False, indent=2))
         return 2
+
+    compiled_md_ir = None
+    if draft.suffix.lower() == ".md":
+        compiled_md_ir, md_err = _prepare_markdown_ir(draft, py_exe, out_dir, args.preset)
+        if md_err or compiled_md_ir is None:
+            return emit_error(f"Markdown 编译为内部 IR 失败: {md_err}", code="MD_COMPILE_ERROR", location=str(draft), fix_hint="检查 Markdown 表格/代码块/公式闭合与 frontmatter 字段")
+        draft = compiled_md_ir
+
+    try:
+        return _run_build_from_ir(args, draft, out_dir, template, merges, py_exe, tier, compiled_md_ir is not None)
+    finally:
+        if compiled_md_ir is not None and compiled_md_ir.exists():
+            compiled_md_ir.unlink(missing_ok=True)
+
+
+def _run_build_from_ir(args, draft, out_dir, template, merges, py_exe, tier, from_markdown=False):
 
     used_preview = False
     layout_path = None
@@ -268,6 +299,7 @@ SCRIPT_MAP = {
     "report": ("report.py", True),
     "template": ("template.py", True),
     "sanitize": ("sanitize.py", True),
+    "exec": ("runner.py", False),
     "cite": ("cite.py", False),
     "bib": ("biblib.py", False),
     "formula": ("native.py", True),
@@ -296,6 +328,7 @@ def main():
             "  bib         跨论文个人文献库、BibTeX 双向导入导出、格式一键切换、版本识别与反向引用查询 (biblib.py)\n"
             "  template    扫描、批注、修订、清理或合并模板\n"
             "  sanitize    一键清理 DOCX 作者/扩展属性、图片 EXIF 与本地路径痕迹\n"
+            "  exec        运行经审核的课设命令并生成含 SHA-256 的 run-evidence.json (runner.py)\n"
             "  cite / manuscript / session / selftest / compat\n"
         )
         return 0
