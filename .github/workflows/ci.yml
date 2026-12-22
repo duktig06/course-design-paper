@@ -53,10 +53,14 @@ jobs:
         run: |
           Remove-Item Env:PYTHONUTF8 -ErrorAction SilentlyContinue
           python scripts/setup_env.py --check --verify
+          if ($LASTEXITCODE -ne 0) { throw "setup_env.py --check --verify failed with $LASTEXITCODE" }
           python scripts/run.py build examples/complete.json --out "../ci-中文 路径-t2" --draft-only
+          if ($LASTEXITCODE -ne 0) { throw "Tier 2 Chinese-path build failed with $LASTEXITCODE" }
           python scripts/run.py init --from-md examples/quickstart.md --type 实验报告 --output "../ci-t2-qs.json"
+          if ($LASTEXITCODE -ne 0) { throw "init --from-md failed with $LASTEXITCODE" }
           python scripts/run.py build "../ci-t2-qs.json" --out "../ci-t2-draft"
           if ($LASTEXITCODE -eq 0) { throw "Expected quickstart.md draft build to fail-closed" }
+          exit 0
       - name: Linux Tier 3 render & build check
         if: runner.os == 'Linux' && matrix.python == '3.12'
         run: |
