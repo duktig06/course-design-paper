@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="examples/banner.png" width="880" alt="course-design-paper · 课设与论文助手">
+<img src="https://raw.githubusercontent.com/duktig06/course-design-paper/main/examples/banner.jpg" width="880" alt="course-design-paper · 课设与论文助手">
 
 <h1>course-design-paper · 课设与论文助手</h1>
 
@@ -36,7 +36,18 @@
 > **项目定位**：
 > 课程设计、实验报告与学位论文真正耗费精力的环节，往往不在起草正文，而在交稿前的反复返工——运行代码取截图再逐张补写图题和图注、删改段落后目录页码错位、三线表出现多余边框、公式粘贴进 Word 变成不可编辑的图片、文末参考文献与正文编号脱节，以及按导师批注修改后无法交代变更明细。
 >
-> `course-design-paper` 将**课设实测取证、学术写作规范与工程化排版验收**整合为一套本地可控的开源工作流：接入 **Codex / Claude Code / Cursor / Antigravity** 等本地 Agent 后，只需提供**课设源码、论文草稿（或任务书）和学校模板标准**，即可在隔离环境中自动运行代码、截取关键界面或实验输出画面，以图片形式按规范嵌入论文并自动配齐符合学术标准的**图号、图题、图注与结果分析**；同时支持完全离线的独立 Python 命令行运行（**无需模型 API 密钥**），或在浏览器中直接复制提示词到 DeepSeek / Kimi / 豆包网页版开展前期写作与审校。
+> `course-design-paper` 将**课设实测取证、学术写作规范与工程化排版验收**整合为一套本地可控的开源工作流：接入 **Codex / Claude Code / Cursor / Antigravity** 等本地 Agent 后，只需提供**课设源码、论文草稿（或任务书）和学校模板标准**，即可在独立工作副本与本机回环环境中（非操作系统级沙箱）自动运行代码、截取关键界面或实验输出画面，以图片形式按规范嵌入论文并自动配齐符合学术标准的**图号、图题、图注与结果分析**；同时支持完全离线的独立 Python 命令行运行（**无需模型 API 密钥**），或在浏览器中直接复制提示词到 DeepSeek / Kimi / 豆包网页版开展前期写作与审校。
+
+### 30 秒选型决策树
+
+```text
+你的当前情况？
+├─ 不想装任何软件 / 只有浏览器 ──→ 复制 web-ai-prompt.md 到 DeepSeek/Kimi/豆包（Tier 0）
+├─ 有本地 AI 客户端（Cursor/Claude/Codex/Antigravity）
+│   ├─ 装了 Python 3.10+ + LibreOffice ──→ 完整全自动排版 + 分页回填 + 三线表验真（Tier 3）
+│   └─ 只装了 Python 3.10+（无 LibreOffice）──→ 自动降级生成 draft.docx，在 Word/WPS 更新目录（Tier 2）
+└─ 纯离线命令行（无 AI 账号）──→ python scripts/run.py build paper.json --out ../out
+```
 
 ---
 
@@ -48,7 +59,7 @@
 一条命令即可从结构化初稿生成 **3 页可编辑 Word（封面、自动目录与开放式三线表正文）**，并同步输出 **10 项通过、0 项未通过、1 项待人工核查** 的逐项格式验收报告：
 
 <div align="center">
-  <img src="examples/demo.gif" width="860" alt="13 秒演示：运行完整示例、生成带开放式三线表的 Word 正文，并输出 10 项通过的逐项验收报告。">
+  <img src="https://duktig06.github.io/course-design-paper/assets/demo.gif" width="860" alt="13 秒演示：运行完整示例、生成带开放式三线表的 Word 正文，并输出 10 项通过的逐项验收报告。">
 </div>
 
 ### 2. 真实输出直览
@@ -63,8 +74,8 @@
   <tbody>
     <tr>
       <td align="center" valign="top">
-        <img src="examples/preview.png" alt="生成的 Word 正文实拍：实测配图与规范图注、原生 OMML 公式、开放式三线表、表注与 GB/T 7714 参考文献">
-        <br><sub>A4 版面 · 实测配图与规范图注 · 原生 OMML 公式 · 开放式三线表 · GB/T 7714 参考文献</sub>
+        <img src="https://duktig06.github.io/course-design-paper/assets/preview.png" alt="生成的 Word 正文实拍：四类接口实测配图与完整四行三线表、规范图注、原生 OMML 公式与 GB/T 7714 参考文献">
+        <br><sub>A4 版面 · 四类接口图文一致 · 原生 OMML 公式 · 开放式三线表 · GB/T 7714 参考文献</sub>
       </td>
       <td valign="top">
         <p><strong>待检文件</strong>：<code>report.docx</code>（物理页 3 页，正文第 1 页起编）</p>
@@ -88,11 +99,23 @@
             <tr><td>学校封面专项复核</td><td>提示用 <code>--keep-front</code> 保留原封面</td><td>待核查</td></tr>
           </tbody>
         </table>
-        <p>查看原始文件：<a href="examples/complete.json">样例数据</a> · <a href="examples/preview.png">高清正文图</a> · <a href="examples/compliance-report.md">完整验收报告</a></p>
+        <p>查看原始文件：<a href="examples/complete.json">样例数据</a> · <a href="https://duktig06.github.io/course-design-paper/assets/preview.png">高清正文图</a> · <a href="examples/compliance-report.md">完整验收报告</a></p>
       </td>
     </tr>
   </tbody>
 </table>
+
+### 3. Tier 3 与 Tier 2（`--draft-only`）交付差异 A/B 对照
+
+同一份 `examples/complete.json` 在两种模式下的真实实测结果（透明区分「已验证分页」与「待 Word/WPS 人工更新目录」）：
+
+| 对比维度 | Tier 3（含 LibreOffice + 中文字体） | Tier 2（无 LibreOffice / `--draft-only`） |
+| --- | --- | --- |
+| `effective_tier` | `3` | `2` |
+| 输出 Word 文件 | `report.docx` + `check.pdf` + 逐页 PNG | `draft.docx`（无 PDF/PNG） |
+| 验收报告汇总 | **10 通过 / 0 未通过 / 1 待核查 / 2 不适用** | **9 通过 / 0 未通过 / 2 待核查 / 2 不适用** |
+| 目录页码与三线表矢量验真 | 已由 LibreOffice 自动回填并核验 | **未验证**（`compliance-report.md` 顶部插入醒目警示横幅） |
+| 警告数 | `0` | `2`（已去重：提示在 Word/WPS 更新整个目录 + 缺 `layout.json`） |
 
 ---
 
@@ -139,7 +162,7 @@ flowchart LR
 
 只需提供**课设代码、论文（或任务书）与学校模板标准**，即可打通“代码运行 → 关键画面取证 → 论文规范插图”的完整闭环（详见 [运行与截图规范](references/evidence.md) 与 [生成接口](references/tools.md)）：
 
-- **安全隔离运行与多形态取证**：在独立工作副本与本机回环地址上运行项目；Web 项目可通过内置 `scripts/capture.cjs`（Playwright）或宿主浏览器执行点击、输入、断言与截图，并通过 `mask` 自动遮挡账号、路径等敏感信息；桌面与 CLI 项目截取真实运行窗口或保留原始标准输出与退出码；图像处理类任务保留原图、参数与输出指标，杜绝手绘假界面充当实测。
+- **安全运行与多形态取证**：在**独立工作副本 + 本机回环地址限制（非操作系统级沙箱）**下运行项目；Web 项目可通过内置 `scripts/capture.cjs`（Playwright）或宿主浏览器执行点击、输入、断言与截图，并通过 `mask` 自动遮挡账号、路径等敏感信息；桌面与 CLI 项目截取真实运行窗口或保留原始标准输出与退出码；图像处理类任务保留原图、参数与输出指标，杜绝手绘假界面充当实测。
 - **符合论文标准的插图与图注排版**：自动以图片形式将实测截图写入 Word 正文，严格落实**正文“先引后见”**（支持 `{fig:label}` 语义标签自动编号）、**规范图号与居中图题**（正文采用原生 Word `SEQ` 域生成 `图1`/`图2`，附录支持 `图A-1`/`附图1` 独立编号，字号字体自动对齐学校模板）、**标准图注**（`注：...` 交代实测输入条件、参数或环境）以及**图后结果分析段落**。
 - **插图版式防错与学术配图生成**：自动强制图片与图题同页绑定（`keep_with_next`）防止图与注分页断开，并按页面版心宽高双重自动缩放防出界；另内置 `scripts/diagram.py`，可生成可编辑分层架构图（`.drawio` + 高清 PNG）与黑白打印可辨的学术统计图（柱状图、分组柱状图、折线图）。
 
@@ -238,7 +261,7 @@ py -3 scripts/run.py build examples/complete.json --out ../demo-final
 > Windows 用户运行下文其他命令时，将 `python3` 替换为 `py -3` 即可。
 
 **查看输出结果**：打开上一级目录中的 `../demo-final/`：
-- 查看 `验收报告.md`，核对通过项、未通过项与待人工核查项；
+- 查看 `compliance-report.md`，核对通过项、未通过项与待人工核查项（可用 `--report-name` 自定义文件名）；
 - 打开终端返回中 `output_docx` 指向的 Word 文件：
   - Tier 3 环境（已装 LibreOffice 与中文字体）：生成 `report.docx`、`check.pdf` 及逐页预览图；
   - Tier 2 环境（未装 LibreOffice）：生成 `draft.docx`，在 Word 或 WPS 中右键目录执行 **“更新域 → 更新整个目录”** 即可。
@@ -281,6 +304,7 @@ py -3 scripts/run.py build examples/complete.json --out ../demo-final
 | 将 Markdown 导入为论文草稿 | `python3 scripts/run.py init --from-md ../paper.md --preset gb-thesis --no-cover --output ../paper.json` |
 | 排版并无损保留学校官方封面 | `python3 scripts/run.py build ../paper.json --out ../paper-out --template "../学校模板.docx" --keep-front` |
 | 预检写错或不支持的 LaTeX 公式 | `python3 scripts/run.py formula check ../paper.json` |
+| 一键清理 DOCX 隐私元数据与本地路径 | `python3 scripts/run.py sanitize "../论文.docx" --output ../clean.docx` |
 | 将 BibTeX 导入本地个人文献库 | `python3 scripts/run.py bib import ../library.json ../refs.bib` |
 | 反查每条文献被引用的章节位置 | `python3 scripts/run.py cite backlinks ../paper.json` |
 | 查看全部内置高校/国标预设 | `python3 scripts/run.py presets list` |

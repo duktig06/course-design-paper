@@ -2,6 +2,20 @@
 
 本文件记录 `course-design-paper` 各版本的主要变更。
 
+## [v1.1.1] - 2026-12-22
+
+### 安全、跨平台与可靠性修复
+- **安全加固**：修复 `scripts/citation_tokens.py` 中 `data_bindings` 的 `format` 字符串注入与超宽填充内存 DoS 风险，改为严格单匿名占位符白名单校验。
+- **Windows UTF-8 与环境探测加固**：`scripts/setup_env.py` 所有子进程显式使用 UTF-8 编码与 `PYTHONUTF8=1`；`scripts/doctor.py` 统一 stderr UTF-8 重配，新增 Windows 注册表与多盘符 LibreOffice 探测、`python3.14` 候选、过滤 `WindowsApps` 商店空壳，并真实检测 Playwright 可用性。
+- **消除句柄泄漏与 `ResourceWarning`**：显式关闭 `cite.py` 中 `HTTPError` 以及 `preview.py` / `sources.py` 中 `pypdfium2` 的 `textpage` 与 `page` 句柄，`python -W error::ResourceWarning scripts/selftest.py` 零警告全绿。
+- **清除私人课设死代码**：`audit.py`、`check_all.py` 的 `--profile` 合法值修正为 `generic` / `teacher`，彻底删除 `cloud` / `data` / `program` / `image` 遗留分支。
+
+### 交付透明度、CLI 体验与自动发版
+- **Tier 2 / Tier 3 透明度**：`run.py build` 同时输出 `detected_tier` 与 `effective_tier`（`--draft-only` 诚实返回 `2`），去重重复警告，并在未分页的 `compliance-report.md` 顶部插入醒目警示横幅。
+- **CLI 与隐私清理增强**：`run.py build` 新增 `--overwrite`、`--auto-version` 与 `--report-name`（默认 `compliance-report.md`）；新增 `run.py sanitize` 一键清理 DOCX 作者/扩展属性、图片 EXIF 与本地用户路径痕迹；`bib backlinks` 收敛至主入口 `cite backlinks`。
+- **单一版本源与自动发版**：新增 `scripts/_version.py` 并在 `tools/package_release.py` 校验 `SKILL.md`、核心脚本、`docs/index.html` 与 `bug_report.yml` 版本同步；新增 `.github/workflows/release.yml` 在推送 `v*` 标签时自动打包发布 `.zip` 与 `.sha256`。
+- **资产瘦身与样张修复**：重新生成四类接口图文完全一致的 `docs/assets/preview.png`；头图压缩为 84 KB 的 `examples/banner.jpg`；移除重复二进制并将发行包精简至 < 300 KB；`docs/index.html` 移除 Google Fonts 外链改为系统字体栈。
+
 ## [v1.1.0] - 2026-12-21
 
 ### 引文、构建和使用体验
