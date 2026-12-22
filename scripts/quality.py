@@ -7,20 +7,12 @@ from docx.shared import Pt
 
 # Labels separated by | are alternative headings in the teacher's examples.
 PLANS = {
-    'cloud': [('课程设计目的',650), ('概要设计',1450), ('详细设计',2850), ('调试分析',1200),
-              ('测试结果',2350), ('程序使用说明',950), ('总结与体会',800), ('程序代码及说明',750)],
-    'data': [('课程设计概述',1300), ('数据结构及算法分析|数据结构与算法分析|系统分析',2300),
-             ('详细设计与实现',3300), ('测试与结果分析|测试与运行|测试及结果分析',3000), ('分析与总结',1100)],
-    'program': [('设计任务与要求',900), ('系统分析',1600), ('概要设计',1800), ('详细设计',2700),
-                ('系统实现与测试',3000), ('课程设计总结',1000)],
-    'image': [('绪论',1250), ('系统需求与总体设计',1300), ('核心算法设计与实现',2250),
-              ('软件系统设计与实现',1500), ('实验结果与分析',2450), ('总结与展望',750)],
     'generic': [('背景与目标',800), ('需求',1400), ('总体设计',1800), ('详细设计',2900),
                 ('验证与讨论',3100), ('总结',1000)]
 }
 
 def plan(mode, draft):
-    target = [8500,10500] if mode=='image' else [10000,13000]
+    target = [10000,13000]
     custom = 'body_target' in draft
     if custom:
         target = draft['body_target']
@@ -212,7 +204,7 @@ def check_tables(doc,mode,errors,body_index=1,table_style='three',table_aligns=N
                             if r.font.size!=Pt(want_pt) or val(r._r.find(qn('w:rPr')+'/'+qn('w:rFonts')),'eastAsia')!=want_cn or bool(r.bold)!=want_bold:
                                 bad('表头或表文的字体字号错误')
                         else:
-                            cn='黑体' if i==0 and mode!='image' else '宋体'
+                            cn='黑体' if i==0 else '宋体'
                             if r.font.size!=Pt(10.5) or val(r._r.find(qn('w:rPr')+'/'+qn('w:rFonts')),'eastAsia')!=cn:
                                 bad('表头或表文的字体字号错误')
     return count

@@ -16,8 +16,8 @@ from citation_tokens import NUMERIC, RICH_TOKEN, numbers, resolve_draft_ir
 
 LONG_TABLE_THRESHOLD=12
 
-NAMES={'cloud':'云计算与云开发','data':'数据结构与算法','program':'程序设计综合','image':'数字图像处理及应用','generic':'','teacher':''}
-MARGINS={'cloud':[2.5,2,2.4,2],'image':[2.5,2.5,3,2]}
+DEFAULT_MARGINS=[3,2.5,3,2]
+VALID_PROFILES=('generic','teacher')
 def tag(parent,key,**attrs):
     e=E('w:'+key)
     for k,v in attrs.items(): e.set(qn('w:'+k),str(v))
@@ -111,8 +111,8 @@ class Report:
         self.d=data;self.mode=data['profile'];self.meta=data.get('meta',{})
         self.formula_records=[];self.formula_warnings=[];self.layout_adjustments=[];self.long_table_captions=set()
         self.title=data['title'].strip()
-        if self.mode not in ('generic','teacher'):raise ValueError('公开版请使用 generic 或 teacher 配置')
-        self.course=self.meta.get('course') or NAMES[self.mode]
+        if self.mode not in VALID_PROFILES:raise ValueError('公开版请使用 generic 或 teacher 配置')
+        self.course=self.meta.get('course') or ''
         if 'document_type' in data and (self.mode not in ('generic','teacher')
                 or not teacher.string(data['document_type']) or re.search(r'[\r\n\t]',data['document_type'])):
             raise ValueError('document_type 仅用于通用封面，需提供单行文种名称')
@@ -146,7 +146,7 @@ class Report:
         self.in_appendix=False
         self.refs=data.get('references',[])
         self.cited=[]
-        self.margins=opts.get('margins',MARGINS.get(self.mode,[3,2.5,3,2]))
+        self.margins=opts.get('margins',DEFAULT_MARGINS)
         self.width=21-sum(self.margins[2:])
         self.body_height=max(8.0,29.7-sum(self.margins[:2]))
         self.lines=1.5

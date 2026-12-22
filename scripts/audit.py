@@ -25,7 +25,7 @@ import native
 import teacher
 from citation_tokens import plain_rich, resolve_draft_ir
 from quality import body_metrics, check_tables
-from report import MARGINS, NAMES
+from report import DEFAULT_MARGINS, VALID_PROFILES
 
 MAX_DOCX_UNCOMPRESSED_BYTES = 250_000_000
 PLACEHOLDER_PATTERN = re.compile(
@@ -78,27 +78,6 @@ def _check_toc_entry_styles(
             if not size_ok or not font_ok or is_bold != spec['bold']:
                 errors.append(f'目录第{entry_index}项字体字号或加粗不符')
 
-    if mode == 'data':
-        pf = paragraph.paragraph_format
-        if level == 1 and any(v != Pt(7) for v in (pf.space_before, pf.space_after)):
-            errors.append('数据结构目录一级段前后应各半行')
-        if level == 2 and pf.line_spacing != 1.5:
-            errors.append('数据结构目录二级行距')
-
-    if mode in ('image', 'data'):
-        expected_sz = '28' if (level == 1 or mode == 'image') else '24'
-        expected_cn = '黑体' if level == 1 else '宋体'
-        for run_el in paragraph._p.xpath('.//w:r[w:t]'):
-            actual_sz = attr(run_el.find('w:rPr/w:sz', run_el.nsmap), 'val')
-            actual_cn = attr(run_el.find('w:rPr/w:rFonts', run_el.nsmap), 'eastAsia')
-            if actual_sz != expected_sz or actual_cn != expected_cn:
-                errors.append('目录标题与页码字体字号不符')
-
-    if mode == 'image':
-        spacing = paragraph.paragraph_format.line_spacing
-        if spacing is None or spacing != Pt(24):
-            errors.append('目录条目行距应固定24磅')
-
 
 def navigation(
     doc: Document,
@@ -117,8 +96,8 @@ def navigation(
     warning rather than a blocking error, while TOC structure, styles, right-tab dot
     leaders, and ``PAGEREF`` bookmarks are still strictly checked.
     """
-    depth = settings.get('toc_depth', 2 if mode in ('cloud', 'data') else 3)
-    show_total = settings.get('show_total', mode in ('cloud', 'data'))
+    depth = settings.get('toc_depth', 3)
+    show_total = settings.get('show_total', False)
     paragraphs = doc.paragraphs
 
     sec_kinds, body_index = teacher.layout_sections(d, settings)
@@ -132,7 +111,7 @@ def navigation(
     if len(doc.sections) <= body_index:
         errors.append('正文需要与前置页分节')
         return
-    if len(doc.sections) != (3 if mode == 'image' else body_index + 1):
+    if len(doc.sections) != body_index + 1:
         warnings.append('额外分节请核对正文是否连续及总页数范围')
 
     for sec_idx, section in enumerate(doc.sections):
@@ -198,11 +177,6 @@ def navigation(
                 continue
             if p.alignment != 1:
                 errors.append('页码没有居中')
-            if mode == 'image' and any(
-                r.text and (r.font.name != '宋体' or not r.font.size or r.font.size.pt != 9)
-                for r in p.runs
-            ):
-                errors.append('图像课页码须为宋体小五')
             if show_total and layout:
                 digits = re.findall(r'\d+', p.text)
                 if len(digits) != 2 or int(digits[-1]) != layout['body_pages']:
@@ -211,9 +185,7 @@ def navigation(
     if layout:
         if layout['body_last'] - layout['body_first'] + 1 != layout['body_pages']:
             errors.append('正文页数计算有误')
-        if mode == 'image' and not 15 <= (layout.get('main_pages') or 0) <= 25:
-            errors.append('图像课正文应为15～25页')
-        if layout['body_last'] + (1 if mode == 'image' else 0) != layout['physical_pages']:
+        if layout['body_last'] != layout['physical_pages']:
             warnings.append('检查末尾未编号页')
         warnings.extend(layout.get('review', []))
     else:
@@ -244,20 +216,6 @@ def navigation(
     elif title_para.alignment != 1:
         errors.append('目录标题未居中')
 
-    if mode in ('data', 'image'):
-        is_data = mode == 'data'
-        if title_para.paragraph_format.line_spacing != 1:
-            errors.append('目录标题行距不符')
-        expected_gap = Pt(9 if is_data else 6)
-        if any(v != expected_gap for v in (title_para.paragraph_format.space_before, title_para.paragraph_format.space_after)):
-            errors.append('目录标题段间距不符')
-        for r in title_para.runs:
-            if not r.text.strip():
-                continue
-            cn_font = attr(r._r.find(qn('w:rPr') + '/' + qn('w:rFonts')), 'eastAsia') if r._r.rPr is not None else None
-            if cn_font != ('宋体' if is_data else '黑体') or r.font.size != Pt(18 if is_data else 16) or (is_data and not r.bold):
-                errors.append('目录标题字号或字体不符')
-
     if not re.search(r'TOC\s+\\o\s+"1-' + str(depth) + '"', _field_instr(paragraphs[toc_indices[0]])):
         errors.append('无原生目录域或层级不匹配')
 
@@ -274,9 +232,6 @@ def navigation(
         if level > depth:
             continue
         heading_compact = _compact(p.text)
-        if mode == 'data' and (seen_appendix or (heading_compact.startswith('附录') and heading_compact != '附录')):
-            errors.append('数据结构目录只能显示附录总项')
-        seen_appendix = seen_appendix or heading_compact == '附录'
         bookmarks = p._p.xpath('./w:bookmarkStart/@w:name')
         desired.append((heading_compact, level, bookmarks))
 
@@ -606,7 +561,7 @@ def check(
         if any(v is None or abs(v.cm - x) > 0.03 for v, x in ((section.page_width, 21), (section.page_height, 29.7))):
             errors.append(f'第{i}节不是纵向 A4')
         if d:
-            expected_margins = opts.get('margins', MARGINS.get(d['profile'], [3, 2.5, 3, 2]))
+            expected_margins = opts.get('margins', DEFAULT_MARGINS)
             actual_margins = (section.top_margin, section.bottom_margin, section.left_margin, section.right_margin)
             if any(v is None or abs(v.cm - x) > 0.03 for v, x in zip(actual_margins, expected_margins)):
                 errors.append(f'第{i}节页边距')
@@ -623,13 +578,10 @@ def check(
 
     if not d and not profile and 'ReportBody' in doc.styles and is_our_doc:
         ident_profile = ident.split(':', 1)[1]
-        if ident_profile in NAMES and ident_profile != 'teacher':
+        if ident_profile in VALID_PROFILES and ident_profile != 'teacher':
             profile = ident_profile
     if not d and not profile and 'ReportBody' in doc.styles and ident != 'course-design-paper:teacher':
-        cover_text = ''.join(p.text for p in doc.paragraphs[:3])
-        if doc.tables:
-            cover_text += ''.join(c.text for c in doc.tables[0].rows[0].cells)
-        profile = next((k for k, v in NAMES.items() if v and v in cover_text), 'generic')
+        profile = 'generic'
 
     body: dict[str, Any] | None = None
     body_tables: int | None = None
@@ -642,7 +594,7 @@ def check(
         navigation(doc, mode, opts, layout, errors, warnings, d=active_d, allow_uncached_toc=allow_uncached_toc)
         if layout:
             errors.extend(layout.get('table_errors', []))
-        exp_m = opts.get('margins', MARGINS.get(mode, [3, 2.5, 3, 2]))
+        exp_m = opts.get('margins', DEFAULT_MARGINS)
         _check_layout_safeguards(doc, exp_m, is_our_doc, errors, warnings)
         if active_d or 'ReportBody' in doc.styles:
             body = body_metrics(doc, mode, active_d or {}, errors, warnings, rules)
@@ -703,18 +655,10 @@ def check(
 
             if p.style.name in ('Heading 1', 'Heading 2', 'Heading 3'):
                 level = int(p.style.name[-1])
-                size = 12 if mode == 'cloud' or (level > 1 and mode != 'program') else 14
-                cn_font = '黑体' if mode == 'data' else '宋体'
-                if p.alignment != 0 or pf.line_spacing != (1 if mode == 'program' else 1.5):
+                size = 12 if level > 1 else 14
+                cn_font = '宋体'
+                if p.alignment != 0 or pf.line_spacing != 1.5:
                     errors.append(f'段{i+1}标题对齐或行距')
-                if mode == 'data':
-                    gap = p._p.xpath('./w:pPr/w:spacing')
-                    if not gap or any(attr(gap[0], k + 'Lines') != '50' for k in ('before', 'after')):
-                        errors.append(f'段{i+1}数据结构标题段前后各半行')
-                elif mode in ('image', 'program'):
-                    before, after = (6, 6) if mode == 'program' else [(12, 6), (6, 0), (3, 0)][level - 1]
-                    if (pf.space_before, pf.space_after) != (Pt(before), Pt(after)):
-                        errors.append(f'段{i+1}标题间距')
                 for r in p.runs:
                     if r.text:
                         r_cn = attr(r._r.find(qn('w:rPr') + '/' + qn('w:rFonts')), 'eastAsia')
@@ -727,7 +671,7 @@ def check(
                 errors.append(f'段{i+1}正文应两端对齐且段前后为0')
             body_para_count += 1
             sp = p._p.find(qn('w:pPr') + '/' + qn('w:spacing'))
-            if attr(sp, 'line') != ('480' if mode == 'program' else '360') or attr(sp, 'lineRule') != ('exact' if mode == 'program' else 'auto'):
+            if attr(sp, 'line') != '360' or attr(sp, 'lineRule') != 'auto':
                 errors.append(f'段{i+1}行距')
             if attr(p._p.find(qn('w:pPr') + '/' + qn('w:ind')), 'firstLine') != '480':
                 errors.append(f'段{i+1}首行缩进')
@@ -744,18 +688,6 @@ def check(
         _check_exhibits_and_equations(doc, d, opts, rules, custom, body_tables, errors, warnings)
 
         main_blocks = [b for b in d['blocks'] if isinstance(b, dict)]
-        figures = [b['figure'] for b in main_blocks if 'figure' in b]
-        if mode not in ('generic', 'teacher') and not figures:
-            errors.append('缺少正文设计图，请按课程要求核查')
-        if mode in ('program', 'image') and len(figures) < 3:
-            warnings.append('分别核对架构图、关键流程与真实界面图')
-        if mode == 'cloud':
-            if not any(b.get('code', '').strip() for b in main_blocks):
-                errors.append('缺少主要源程序及注释')
-            if not any('调用' in title for title in figures):
-                warnings.append('核对函数调用关系图')
-        if mode == 'data' and not d.get('appendix'):
-            warnings.append('核对附录及源码提交要求')
 
         refs = d.get('references', [])
         if len({re.sub(r'\s+', '', x).lower() for x in refs}) != len(refs):
@@ -832,38 +764,8 @@ def check(
                 errors.append('文献表与草稿不符')
             record = teacher.verify(d, rules, doc, errors, warnings, measured)
 
-        if mode in ('program', 'data') and len(refs) < 5:
-            errors.append('参考文献少于5篇')
-        if mode == 'image' and not refs:
-            errors.append('缺少真实引用及参考文献')
-        if mode == 'image':
-            if not 300 <= len(_compact(d.get('abstract', ''))) <= 500:
-                errors.append('核对摘要300～500字')
-            if not 3 <= len(d.get('keywords', [])) <= 5:
-                errors.append('关键词数量应为3～5个')
-            joined_heads = ''.join(heads).replace(' ', '').replace('　', '')
-            for req_app in ('附录A', '附录B'):
-                if req_app not in joined_heads:
-                    errors.append('缺少' + req_app)
-
         if rules.get('cover', True) and not d.get('meta', {}).get('name'):
             warnings.append('个人资料留白')
-        if mode == 'cloud':
-            required_cloud = ['课程设计目的', '概要设计', '详细设计', '调试分析', '测试结果', '程序使用说明', '总结与体会', '程序代码及说明']
-            for req_head in required_cloud:
-                if not any(req_head in h for h in heads):
-                    warnings.append('核对云计算章节 ' + req_head)
-        if mode == 'image':
-            if not d.get('abstract_en') or not d.get('keywords_en'):
-                warnings.append('核对英文摘要与关键词')
-            if d.get('meta', {}).get('category') not in ('A', 'B', 'C'):
-                warnings.append('缺少图像课选题类别，请按题号核对专项任务')
-            if re.search(r'\[\d|[图表式]\s*\d', d.get('abstract', '')):
-                warnings.append('摘要中核查图表、公式或引用')
-            if len(d.get('keywords_en', [])) != len(d.get('keywords', [])):
-                warnings.append('中英文关键词数量不一致')
-        if mode == 'program':
-            warnings.append('按本次要求另核对作品验收表')
 
     uniq_errors = sorted(set(errors))
     uniq_warnings = sorted(set(warnings))
@@ -888,7 +790,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description='Read-only structural and evidence audit for generated DOCX files.')
     parser.add_argument('docx', type=Path)
     parser.add_argument('--draft', type=Path)
-    parser.add_argument('--profile', choices=['cloud', 'data', 'program', 'image', 'generic'])
+    parser.add_argument('--profile', choices=['generic', 'teacher'])
     parser.add_argument('--layout', type=Path)
     parser.add_argument('--summary', action='store_true', help='Only counts, chapter metrics and all issues')
     args = parser.parse_args()

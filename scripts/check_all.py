@@ -199,7 +199,7 @@ if __name__ == '__main__':
     ap.add_argument('file', type=Path)
     ap.add_argument('--draft', type=Path)
     ap.add_argument('--layout', type=Path)
-    ap.add_argument('--profile', choices=['cloud', 'data', 'program', 'image', 'generic'])
+    ap.add_argument('--profile', choices=['generic', 'teacher'])
     ap.add_argument('--style', choices=['auto', 'numeric', 'author-year'], default='auto')
     ap.add_argument('--standard', choices=AUDIT_STANDARDS)
     ap.add_argument('--genre', choices=['auto','survey','empirical','review','interview','qualitative','engineering'])
