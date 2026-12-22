@@ -2,6 +2,11 @@
 
 本文件记录 `course-design-paper` 各版本的主要变更。
 
+## 未发布
+
+- 更新 README 头图和快速开始，区分本地 Agent、Python 命令行与网页提示词，说明运行截图和自动分页的条件。
+- 基础示例的正文预览与 `examples/complete.json` 对应。新增 `examples/dedup/`，可复现网页操作、结果断言、截图和 Word 排版。
+
 ## [v1.1.0] - 2026-12-21
 
 ### 引文、构建和使用体验

@@ -42,7 +42,13 @@
 !/examples/complete.json
 !/examples/compliance-report.md
 !/examples/preview.png
-!/examples/banner.jpg
+!/examples/banner.png
+!/examples/dedup/
+!/examples/dedup/index.html
+!/examples/dedup/plan.json
+!/examples/dedup/result.png
+!/examples/dedup/report.json
+!/examples/dedup/page.png
 !/examples/logo.svg
 !/examples/demo.gif
 !/.github/ISSUE_TEMPLATE/
