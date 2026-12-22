@@ -492,8 +492,10 @@ def build_plan(docx_path, mode='track', author='修订助手'):
 if __name__ == '__main__':
     import sys as _sys
     if hasattr(_sys.stdout, 'reconfigure'):
-        try: _sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-        except Exception: pass
+        try:
+            _sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+        except Exception:
+            pass
     ap = argparse.ArgumentParser(description='Generate schema-valid JSON scaffolds or import Markdown drafts.')
     ap.add_argument('--schema', action='store_true', help='Print compact schema cheat sheet and exit')
     ap.add_argument('--from-md', type=Path, help='Convert a Markdown manuscript (.md) into a draft JSON')

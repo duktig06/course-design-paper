@@ -8,9 +8,9 @@
   - 摘要扫描（省上下文）：`python scripts/template.py input.docx --summary`
   - 完整扫描（留本地按段查阅）：`python scripts/template.py input.docx > scan.json`
   - `comments` 自动解析 `author`、`date`、`status`（`pending`/`resolved`，读取 `commentsExtended.xml`）、`parent_id`（嵌套回复链）以及 `anchor.quote`（批注精确高亮选区文字）。
-- **任意高校 Word 模板规则提取与原封面保留（三层架构）**：
-  - 提取模板页边距、分节、页眉页脚、正文/标题/目录/表头/表体/表注样式为可直接复用的 `teacher.rules`：
-    `python scripts/template.py "学校模板.docx" --extract-rules --output extracted_rules.json`
+- **任意高校 Word 模板规则提取与原封面保留（三层架构，支持 `.docx` 与老格式 `.doc` 透明自动转换）**：
+  - 提取模板页边距、分节、页眉页脚、正文/标题/目录/表头/表体/表注样式为可直接复用的 `teacher.rules`（传入 `.doc` 时自动调用 LibreOffice 或 Windows Word/WPS COM 转换临时副本）：
+    `python scripts/run.py extract "学校模板.docx" --output extracted_rules.json`
   - 原样保留学校官方封面、校徽及诚信声明/授权书等前置页，融合到新生成的正文稿前（自动重映射图片关系并强制 OOXML 校验，原模板只读）：
     `python scripts/template.py "学校模板.docx" --merge-front "check-out/report.docx" --output "融合封面版.docx"`
   - 若需精确指定模板前置页截断位置，可附加 `--front-until <元素数>`。
@@ -94,4 +94,4 @@ python scripts/manuscript.py "稿件.docx" --terms terms.json
 - **自动编号与交叉引用**：新稿题注、公式和文献用 SEQ、书签、REF 域。图表 `lead` 须含 `{ref}`，正文与表格单元格均可用 `{fig:1}`、`{tab:1}`、`{eq:1}` 及 `[1]`、`[1, 3]`、`[1-3]` 引用；脚注用 `{fn:1}` 或图表 `footnote` 整数（顶层 `footnotes` 数组从 1 编号不重复）。
 - **安全行内格式与列表块**：正文、题注、图表注释、分析与表格单元格均支持 `{sup:2}`（上标）、`{sub:i}`（下标）、`{it:p}`（斜体，如 *p* 值、拉丁学名或 *et al.*）及行内原生 OMML 公式 `{math:\alpha+\beta_i}`；有序/无序列表可用 `{"list":["要点一","要点二"],"ordered":true}`；代码块可选加 `"caption":"代码1 ..."`；表格可选加 `"align":["left","right","center"]` 控制各列对齐。
 - **严格 LaTeX 公式编译、多行/分段/特殊字体与源码无损保留**：推荐直接写 `{"latex": "..."}`（支持多行对齐 `aligned`/`align*`/`gather`/`split`、分段函数 `cases`/`dcases`/`rcases`、数学集合与特殊字体 `\mathbb`/`\mathcal`/`\mathfrak`/`\mathscr`/`\mathsf`/`\mathtt`/`\boldsymbol`、分式/二项式 `\binom`/根式/求和积分/矩阵/自适应括号 `\left...\right` 与顶标）。内置**严格语法检查**（未知命令检测与拼写建议、花括号/`\left...\right`/环境/括号匹配、缺参、重上下标）与**过宽公式预警**；任一公式转换失败均 **Fail-Closed 阻止定稿**。所有公式原始 LaTeX/AST 源码自动无损保留在 `.docx` 的 `customXml/cdp_formulas.xml` 中，可随时用 `run.py formula check <draft.json|paper.md>` 预检或 `run.py formula extract <report.docx>` 还原原始源码。同时完整兼容结构化 `{"math": ...}` 与旧 `equation` 语法。
-- **架构图与学术图表**：`python scripts/diagram.py 图.json 新目录 [可选中文字体路径]` 支持两种模式：① 传入 `layers` + `edges`（支持跨层向下连线与可选第三项连线标签 `["ui","svc","REST"]`）同步产出可编辑 `diagram.drawio` 与 300-DPI `diagram.png`；② 传入 `"chart": "bar"|"grouped_bar"|"line"` + `categories` + `series` + `title`/`xlabel`/`ylabel` 生成黑白打印可辨的 300-DPI 学术对比图 `chart.png`（自动探测中文字体，零额外依赖）。复杂回路、时序或 E-R 图仍可用 Mermaid、PlantUML 或 draw.io 绘制。
+- **四级降级专业学术绘图（6 大类图）**：`python scripts/run.py diagram <spec.json|spec.mmd|spec.svg> --out <目录>`（兼容旧位置参数 `diagram.py spec.json out_dir [font]`）支持：① 分层系统架构图（`layers`，同步产出 `.drawio` + 300 DPI PNG）；② E-R 实体关系图（`er`）；③ 流程图/状态机/调用图（`flow`/`state`/`callgraph`，支持正交路由与回路）；④ 学术统计图（`bar`/`grouped_bar`/`line`/`scatter`/`box`，含误差棒与黑白打印灰度可辨纹样）；⑤ 声明式 `.svg` 300 DPI 光栅化；⑥ 离线 `.mmd` Mermaid 渲染（`flowchart`/`sequenceDiagram`/`erDiagram`/`stateDiagram`）。按本机环境自动四级降级（SVG+Chrome/Edge CDP → Matplotlib → 增强 Pillow → 矢量 SVG）。

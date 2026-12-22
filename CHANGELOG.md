@@ -2,6 +2,23 @@
 
 本文件记录 `course-design-paper` 各版本的主要变更。
 
+## [v2.0.0] - 2026-12-22
+
+### 架构重构与极致性能（M1 ～ M2）
+- **真模块化架构与严格代码规范**：将核心引擎完整下沉至 `scripts/cdp/`（`context.py`、`builder/`、`render/`、`visual/`、`audit/`、`ooxml/`），展开历史单行分号压缩写法并收紧 `pyproject.toml` Ruff 规则（移除 `E401/E701/E702` 豁免，全仓 0 错误），顶层 `scripts/*.py` 保持 100% 向后兼容薄入口。
+- **进程内统一调度与 `DocxContext` 单次解析复用**：重构 `scripts/run.py` 在目标解释器内直接进程内调用全链路（消灭每次 `build` 冷启动 4～5 个子进程）；新增 `DocxContext` 单次解压缓存 ZIP/XML/`Document` 与 O(1) 样式索引，让 `run.py check` 5 阶段质检合并为 1 次解析，28 页论文质检提速 **4.3x**。
+- **极致构建与渲染提速**：实现智能单轮分页（`toc=False` 彻底省掉 pass 2，`show_total=True` 通过轻量 XML 原地补丁更新 `SECTIONPAGES` 缓存；`toc=True` 结合结构分页提示词 1 轮收敛）、持久化文件锁 LibreOffice UserProfile 池、忽略易变时间戳的内容寻址磁盘 PDF 缓存（默认 500 MB LRU）、插图零冗余重编码缓存、线程安全多线程并行 PNG 导出管线、`--fast`/`--no-images`/`--no-cache` 选项及 Windows Word/WPS COM 会话跨 pass 复用。
+
+### 零指纹人工级 Word 与全量排版修复（M3 ～ M4）
+- **零工具指纹纯净输出**：移除 `core_properties.identifier` / `version` 工具标记与非原生 `ReportBody` / `ReportCode` 自定义样式，全面回归原生 `Normal` / `Heading 1~3` / `TOC 1~3`；`run.py build` 默认执行无损元数据脱敏（支持 `--no-sanitize` 关闭）。
+- **克制 `keep_with_next` 与 7 项实测排版修复**：取消图前/表前 `lead` 句强制绑定，将表格自动跨页阈值下调至 6 行（`tblHeader` + `cantSplit`）；解耦表格表头居中与表体多列 `align`（新增 `header_align`）；参考文献默认左对齐消除 URL 拉散；支持前段已引图/表时省略 `lead`；`note` 前缀幂等去重；新增自定义 `cover_fields`、可配置 `code` 样式（柔和浅灰底纹与超宽行提示）与老格式 `.doc` 模板透明自动转换。
+- **有界版面自愈（Auto-Fit）与 Contact Sheet 视觉巡检**：新增 5 类 PDF 视觉瑕疵检测器（`large_bottom_whitespace` / `justified_stretch` / `orphan_heading` / `table_header_wrap` / `overflow_or_clip`）、默认开启的至多 2 轮有界版面自愈（`--auto-fit` / `--no-auto-fit`）与 2×3 红框标注 **`contact-sheet-*.png`** 拼图巡检（将 Agent 视觉验收 Token 消耗降低 80%+）。
+
+### 零依赖视觉引擎与质检降噪（M5 ～ M6）
+- **纯 Python 原生 Chrome/Edge CDP 截图引擎（`run.py capture`）**：仅用标准库实现 RFC 6455 WebSocket + CDP 客户端，跨平台自动探测本机 Chrome/Edge（彻底解除 Node.js + Playwright 强依赖），支持 2x Retina、`clipSelector`、`fullPage`、敏感信息自动 DOM 打码与 `--serve-cmd` + `--copy-work` 一键隔离拉起回收，输出 `figures.json`。
+- **四级降级 6 大类学术绘图引擎（`run.py diagram`）**：统一支持 `layers`、`er`（E-R 图）、`flow`/`state`/`callgraph`（正交路由与回路）、学术统计图（`bar`/`grouped_bar`/`line`/`scatter`/`box` 含误差棒与灰度纹样）、声明式 `.svg` 与离线 `.mmd` Mermaid 300 DPI 渲染。
+- **质检降噪与补盲**：`manuscript.py` 豁免文件扩展名/代码标识符避免术语大小写误报并检测连续重复图表引导；`evidence.py` 豁免标准号与算法名数字（`GB/T 7714-2015`、`RFC 9110`、`SHA-256`、`FIPS 180-4` 等）；`check_all.py` 自动关联同目录匹配哈希的 `layout.json`。
+
 ## [v1.3.0] - 2026-12-22
 
 ### 出版级细节与生态完善（T-21 ～ T-27）

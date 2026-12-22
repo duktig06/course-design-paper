@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "course-design-paper"
-version = "1.3.0"
+version = "2.0.0"
 description = "Open-source Agent Skill and offline Python toolchain for Chinese coursework, lab reports, and theses."
 readme = "README.md"
 license = { text = "MIT" }
@@ -29,7 +29,7 @@ src = ["scripts", "tests", "tools"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I"]
-ignore = ["E401", "E501", "E701", "E702", "E731", "I001"]
+ignore = ["E501", "E731", "I001"]
 
 [tool.mypy]
 python_version = "3.10"

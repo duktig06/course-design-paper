@@ -5,11 +5,10 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import zipfile
 from pathlib import Path
 from typing import Any
 
-from citation_tokens import NUMERIC, numbers, iter_text
+from citation_tokens import NUMERIC, is_toc_style as _is_toc_style, iter_text, numbers
 
 AUDIT_STANDARDS = ('gbt2015', 'gbt2025', 'apa7', 'ieee')
 DOC_TYPES = {
@@ -36,13 +35,7 @@ def _is_cjk(s: str) -> bool:
     return bool(re.search(r'[\u4e00-\u9fff]', s))
 
 
-def _is_toc_style(style_name: str) -> bool:
-    """Return ``True`` if a Word style name corresponds to a TOC paragraph style."""
-    compact = re.sub(r'\s+', '', style_name or '').lower()
-    return compact.startswith('toc') or compact.startswith('目录')
-
-
-def _load_lines(path: Path, draft: dict[str, Any] | None = None) -> tuple[list[str], list[str]]:
+def _load_lines(path: Path, draft: dict[str, Any] | None = None, *, ctx: Any = None) -> tuple[list[str], list[str]]:
     """Extract ``(body_lines, raw_reference_lines)`` from ``.docx``, ``.md``/``.txt``, or ``.json``."""
     ext = path.suffix.lower()
     if ext == '.json':
@@ -55,49 +48,55 @@ def _load_lines(path: Path, draft: dict[str, Any] | None = None) -> tuple[list[s
         return body, refs
 
     if ext == '.docx':
-        with zipfile.ZipFile(path) as z:
-            if sum(i.file_size for i in z.infolist()) > MAX_ARCHIVE_BYTES:
-                raise ValueError('文件过大，请分段核对')
-            footnote_lines = []
-            if 'word/footnotes.xml' in z.namelist():
-                from lxml import etree as ET
-                W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
-                froot = ET.fromstring(z.read('word/footnotes.xml'), ET.XMLParser(resolve_entities=False, no_network=True))
-                for fn in froot.iter(W + 'footnote'):
-                    if fn.get(W + 'type') in ('separator', 'continuationSeparator'):
-                        continue
-                    txt = ''.join(t.text or '' for t in fn.iter(W + 't')).strip()
-                    if txt:
-                        footnote_lines.append(txt)
-
-        from docx import Document
+        from cdp.context import ensure_context
         from docx.oxml.ns import qn
         from docx.table import Table
         from docx.text.paragraph import Paragraph
 
-        doc = Document(path)
-        has_report_body = 'ReportBody' in doc.styles
+        context = ensure_context(path, ctx)
+        if context.oversized:
+            raise ValueError('文件过大，请分段核对')
+        footnote_lines = []
+        froot = context.xml('word/footnotes.xml')
+        if froot is not None:
+            W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+            for fn in froot.iter(W + 'footnote'):
+                if fn.get(W + 'type') in ('separator', 'continuationSeparator'):
+                    continue
+                txt = ''.join(t.text or '' for t in fn.iter(W + 't')).strip()
+                if txt:
+                    footnote_lines.append(txt)
+
+        from quality import is_code_paragraph
+
+        doc = context.document
+        has_report_body = 'ReportBody' in context.style_names_set
+        has_body_h1 = any(
+            context.style_name(p) == 'Heading 1' and re.sub(r'\s+', '', context.para_text(p)) not in ('摘要', 'Abstract', '参考文献')
+            for p in context.paragraphs
+        )
         body, refs = [], []
-        section = 'pre' if has_report_body else 'body'
+        section = 'pre' if (has_report_body or has_body_h1) else 'body'
         in_toc_field = False
 
         for child in doc._element.body:
             if child.tag == qn('w:p'):
                 p = Paragraph(child, doc)
-                sname = p.style.name if p.style else ''
+                sname = context.style_name(p)
                 instrs = ' '.join(child.xpath('.//w:instrText/text()'))
                 if re.search(r'\bTOC\b', instrs):
                     in_toc_field = True
                 has_sect_break = bool(child.xpath('./w:pPr/w:sectPr'))
-                txt = p.text.strip()
+                ptxt = context.para_text(p)
+                txt = ptxt.strip()
                 if in_toc_field:
                     if any(fc.get(qn('w:fldCharType')) == 'end' for fc in child.xpath('.//w:fldChar')) and not _is_toc_style(sname):
                         in_toc_field = False
-                    if _is_toc_style(sname) or '\t' in p.text or re.search(r'\bPAGEREF\b|\bTOC\b', instrs):
+                    if _is_toc_style(sname) or '\t' in ptxt or re.search(r'\bPAGEREF\b|\bTOC\b', instrs):
                         if has_sect_break:
                             in_toc_field = False
                         continue
-                if _is_toc_style(sname) or sname=='ReportCode':
+                if _is_toc_style(sname) or is_code_paragraph(p, sname):
                     continue
                 if not txt:
                     if section == 'refs' and has_sect_break:
@@ -293,14 +292,14 @@ def check_gbt7714(ref_text: str, standard: str = 'gbt2015') -> tuple[list[str], 
     return issues, warnings
 
 
-def audit_file(path: Path, style: str = 'auto', standard: str | None = None) -> dict[str, Any]:
+def audit_file(path: Path, style: str = 'auto', standard: str | None = None, *, ctx: Any = None) -> dict[str, Any]:
     """Run offline bidirectional citation reconciliation and GB/T 7714 checks on ``path``."""
     draft = json.loads(path.read_text('utf-8-sig')) if path.suffix.lower() == '.json' else None
     if draft and standard is None:
         standard = draft.get('citation_format')
     if standard is None or standard == 'gbt-ay':
         standard = 'gbt2015'
-    body_lines, raw_refs = _load_lines(path, draft)
+    body_lines, raw_refs = _load_lines(path, draft, ctx=ctx)
     entries = [_parse_ref_entry(r, i) for i, r in enumerate(raw_refs, 1)]
     numeric_error = None
     try:

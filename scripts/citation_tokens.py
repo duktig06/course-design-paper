@@ -372,3 +372,9 @@ def resolve_draft_ir(d: dict[str, Any], base_dir: Path | None = None, *, appendi
 
     transform_draft_text(out, _sub_text)
     return out, {'labels': label_meta, 'verified_bindings': verified_bindings}
+
+
+def is_toc_style(style_name: str | None) -> bool:
+    """Return ``True`` if a Word style name corresponds to a TOC paragraph style."""
+    compact = re.sub(r'\s+', '', style_name or '').lower()
+    return compact.startswith('toc') or compact.startswith('目录')

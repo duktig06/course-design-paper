@@ -12,8 +12,8 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 ROOT = Path(__file__).resolve().parents[1]
 NAME = 'course-design-paper'
 sys.path.insert(0, str(ROOT / 'scripts'))
-from _version import VERSION as SSOT_VERSION
-from compat_harness import PACKAGE_FILES as FILES
+from _version import VERSION as SSOT_VERSION  # noqa: E402
+from compat_harness import PACKAGE_FILES as FILES  # noqa: E402
 
 
 def _check_gitignore_allows_all():

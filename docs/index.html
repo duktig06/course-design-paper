@@ -887,7 +887,7 @@
       <a href="#" class="brand">
         <img src="assets/logo.svg" alt="课设与论文助手" />
         <span>course-design-paper</span>
-        <span class="brand-tag">v1.3.0</span>
+        <span class="brand-tag">v2.0.0</span>
       </a>
       <nav class="nav-links" aria-label="主导航">
         <a href="#preview">实测预览</a>
@@ -925,10 +925,11 @@
           <a class="btn btn-outline" href="https://github.com/duktig06/course-design-paper" target="_blank" rel="noopener">查看 GitHub 源码</a>
         </div>
         <div class="metrics-strip">
-          <span><strong>74 项</strong> 分层回归测试</span>
+          <span><strong>86 项</strong> 分层回归测试</span>
           <span><strong>18/18</strong> 文种基准</span>
           <span><strong>8 套</strong> 声明式高校预设</span>
-          <span><strong>6 种</strong> 引文格式切换</span>
+          <span><strong>6 类</strong> 零依赖学术绘图</span>
+          <span><strong>5×–11×</strong> 缓存与质检提速</span>
           <span><strong>0</strong> 模型 API 密钥依赖</span>
         </div>
 
@@ -1101,19 +1102,19 @@
           <article class="feature-card">
             <div>
               <div class="feature-icon">◫</div>
-              <h3>代码自运行取证 & 300 DPI 规范配图</h3>
-              <p><code>run.py exec</code> 自动记录命令与输出 SHA-256 生成 <code>run-evidence.json</code>；<code>capture.cjs</code> 支持就绪探测、敏感文本遮罩与 <code>figures.json</code> 输出；<code>diagram.py</code> 支持可选 Matplotlib 300 DPI 高清/SVG 学术图表与规范 <code>注：...</code> 图注。</p>
+              <h3>零依赖 CDP 实测截图 & 6 类学术绘图</h3>
+              <p><code>run.py capture</code> 纯 Python 驱动本机 Chrome/Edge CDP（免 Node.js/Playwright）实现 2× 脱敏截图与 <code>figures.json</code> 输出；<code>run.py diagram</code> 四级降级支持架构图、E-R 图、流程图/状态机、含误差棒统计图、300 DPI SVG 与离线 Mermaid。</p>
             </div>
-            <div class="cmd-chip">run.py exec --cwd ./project -- pytest -q</div>
+            <div class="cmd-chip">run.py capture plan.json shots --copy-work</div>
           </article>
 
           <article class="feature-card">
             <div>
               <div class="feature-icon">Σ</div>
-              <h3>原生 Word 公式 & 开放式三线表</h3>
-              <p>免 Pandoc 将 LaTeX（含多行对齐 <code>aligned</code>、分段函数 <code>cases</code>、<code>\limits</code>/<code>\nolimits</code>、<code>\mathbf{\alpha}</code> 嵌套）转为可编辑 OMML 公式并报告行号片段；内置七项排版防御与动态渲染哈希缓存。</p>
+              <h3>零指纹人工级 Word、OMML 公式 & 版面自愈</h3>
+              <p>移除非原生样式与工具指纹，默认无损脱敏；<code>&gt;= 6</code> 行中等表自动跨页重复表头；<code>--auto-fit</code> 自动修复页底大留白，生成 2×3 标注红框的 Contact Sheet 拼图并支持 <code>--fast</code> 省 80%+ 审图 Token。</p>
             </div>
-            <div class="cmd-chip">run.py formula check ../paper.json</div>
+            <div class="cmd-chip">run.py build ../paper.md --out ../out --fast</div>
           </article>
 
           <article class="feature-card">
@@ -1128,10 +1129,10 @@
           <article class="feature-card">
             <div>
               <div class="feature-icon">⊞</div>
-              <h3>8 套声明式预设 & 模板无损融合</h3>
-              <p>规则抽离为 <code>presets/*.json</code>（Schema 校验），支持 <code>extract --as-preset-pr</code> 脚手架；合并官方前后置页时同步合并 <code>numbering.xml</code> 与安全超链接，提供 <code>--merge-dry-run</code> 预检诊断。</p>
+              <h3>8 套声明式预设、.doc 转换 & 模板融合</h3>
+              <p>规则抽离为 <code>presets/*.json</code>（Schema 校验），支持老格式 <code>.doc</code> 模板自动转换与 <code>extract --as-preset-pr</code> 脚手架；合并官方前后置页时同步合并 <code>numbering.xml</code> 与安全超链接，提供 <code>--merge-dry-run</code>。</p>
             </div>
-            <div class="cmd-chip">run.py extract "../学校模板.docx" --as-preset-pr</div>
+            <div class="cmd-chip">run.py extract "../学校模板.doc" --as-preset-pr</div>
           </article>
 
           <article class="feature-card">
@@ -1182,7 +1183,7 @@
             <details style="border-top:1px solid var(--border); padding-top:14px;">
               <summary style="cursor:pointer; font-weight:600; font-size:14px; color:var(--ink);">如果 AI 无法联网，或更习惯手动安装（点击展开手动 3 步）</summary>
               <ol style="margin: 12px 0 12px; padding-left: 20px; font-size: 14px; line-height: 1.8;">
-                <li>打开 <a href="https://github.com/duktig06/course-design-paper/releases/latest" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline">最新版本下载页</a>，在页面下方 <strong>Assets</strong> 中下载 <code>course-design-paper-v1.3.0.zip</code> 并右键解压（确认点进文件夹后直接能看到 <code>SKILL.md</code> 与 <code>scripts</code>，不要多套一层文件夹）；</li>
+                <li>打开 <a href="https://github.com/duktig06/course-design-paper/releases/latest" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline">最新版本下载页</a>，在页面下方 <strong>Assets</strong> 中下载 <code>course-design-paper-v2.0.0.zip</code> 并右键解压（确认点进文件夹后直接能看到 <code>SKILL.md</code> 与 <code>scripts</code>，不要多套一层文件夹）；</li>
                 <li>把解压后的 <code>course-design-paper</code> 文件夹放到对应技能目录（目录不存在直接新建即可）：</li>
               </ol>
               <div class="client-grid">

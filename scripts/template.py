@@ -162,70 +162,10 @@ def _resolve_target(rels_path, target):
     return posixpath.normpath(posixpath.join(base_dir, target))
 
 
-def validate_ooxml(src_or_bytes):
+def validate_ooxml(src_or_bytes, *, ctx=None):
     """Lightweight structural OOXML validation (XML well-formedness, rels targets, bookmarks, comments, redlines)."""
-    issues = []
-    stream = BytesIO(src_or_bytes) if isinstance(src_or_bytes, (bytes, bytearray)) else src_or_bytes
-    with zipfile.ZipFile(stream) as z:
-        if sum(i.file_size for i in z.infolist()) > MAX_ARCHIVE_BYTES:
-            return ['文件解压体积超过安全上限，请分段手工核查']
-        names = set(z.namelist())
-        if '[Content_Types].xml' not in names:
-            issues.append('缺少 [Content_Types].xml')
-        if 'word/document.xml' not in names:
-            issues.append('缺少 word/document.xml')
-        comment_ids = set()
-        if 'word/comments.xml' in names:
-            try:
-                croot = parse(z.read('word/comments.xml'))
-                comment_ids = {c.get(W + 'id') for c in croot.iter(W + 'comment') if c.get(W + 'id') is not None}
-            except Exception as exc:
-                issues.append(f'word/comments.xml XML 损坏: {exc}')
-        for name in sorted(names):
-            if not name.endswith(('.xml', '.rels')):
-                continue
-            try:
-                root = parse(z.read(name))
-            except Exception as exc:
-                issues.append(f'{name} XML 解析失败: {exc}')
-                continue
-            if name.endswith('.rels'):
-                for rel in root:
-                    if rel.get('TargetMode') == 'External':
-                        continue
-                    target = rel.get('Target', '')
-                    if not target or target.startswith(('#', 'http://', 'https://', 'mailto:')):
-                        continue
-                    resolved = _resolve_target(name, target)
-                    if resolved not in names:
-                        issues.append(f'{name} 存在失效内部引用: {target} -> {resolved}')
-                continue
-            if name == 'word/document.xml':
-                b_starts = [e.get(W + 'id') for e in root.iter(W + 'bookmarkStart')]
-                b_ends = [e.get(W + 'id') for e in root.iter(W + 'bookmarkEnd')]
-                if sorted(b_starts) != sorted(b_ends):
-                    issues.append('word/document.xml 书签起止 ID 不配对')
-            if re.fullmatch(r'word/(document|header\d*|footer\d*)\.xml', name):
-                for tag_name in ('commentRangeStart', 'commentRangeEnd', 'commentReference'):
-                    for el in root.iter(W + tag_name):
-                        cid = el.get(W + 'id')
-                        if cid not in comment_ids:
-                            issues.append(f'{name} 引用了不存在的批注 ID {cid}')
-                for el in root.iter(W + 'del'):
-                    if any(True for _ in el.iter(W + 't')):
-                        issues.append(f'{name} 中 <w:del> 误用了 <w:t>（应为 <w:delText>）')
-                for tag_name in ('ins', 'del'):
-                    for el in root.iter(W + tag_name):
-                        if not el.get(W + 'id') or not el.get(W + 'author'):
-                            issues.append(f'{name} 修订节点 <w:{tag_name}> 缺少 id 或 author')
-    try:
-        if isinstance(src_or_bytes, (bytes, bytearray)):
-            Document(BytesIO(src_or_bytes))
-        else:
-            Document(src_or_bytes)
-    except Exception as exc:
-        issues.append(f'python-docx 无法打开文档: {exc}')
-    return sorted(set(issues))
+    from cdp.ooxml.validate import validate_ooxml as _validate_ooxml
+    return _validate_ooxml(src_or_bytes, ctx=ctx)
 
 
 def _extract_comment_quotes(root):
@@ -1075,17 +1015,25 @@ def _sample_para_style(p, style_info, name_to_id):
     return _extract_ppr_rpr_dict(pprs, rprs)
 
 
-def extract_rules(src):
-    """Extract reusable teacher.rules formatting config, sections, headers, and front/back assets from any .docx template."""
-    with zipfile.ZipFile(src) as zcheck:
-        if sum(i.file_size for i in zcheck.infolist()) > MAX_ARCHIVE_BYTES:
-            raise ValueError('文件过大，请分段手工核查')
-    raw = src.read_bytes()
-    doc = Document(BytesIO(raw))
-    styles_root = None
-    with zipfile.ZipFile(BytesIO(raw)) as z:
-        if 'word/styles.xml' in z.namelist():
-            styles_root = parse(z.read('word/styles.xml'))
+def extract_rules(src, *, ctx=None):
+    """Extract reusable teacher.rules formatting config, sections, headers, and front/back assets from any .docx/.doc template."""
+    from cdp.context import ensure_context
+    from cdp.ooxml.doc_convert import is_legacy_doc, resolve_docx_input
+
+    if ctx is None and isinstance(src, (str, Path)) and is_legacy_doc(src):
+        with resolve_docx_input(src) as converted:
+            res = extract_rules(converted)
+            res['source_file'] = str(src)
+            res['converted_from_doc'] = True
+            return res
+
+    context = ensure_context(src, ctx)
+    if context._extracted_rules is not None:
+        return context._extracted_rules
+    if context.oversized:
+        raise ValueError('文件过大，请分段手工核查')
+    doc = context.document
+    styles_root = context.xml('word/styles.xml')
     style_info, name_to_id = _parse_style_chain(styles_root)
 
     # 1) Inspect sections
@@ -1127,34 +1075,55 @@ def extract_rules(src):
     body_sec = next((s for s in reversed(sections_summary) if s['pg_num_fmt'] == 'decimal' or 'PAGE' in s['footer_fields']), sections_summary[-1] if sections_summary else None)
 
     # 2) Extract style roles from style definitions + concrete sample paragraphs
-    has_report_body = any(p.style and p.style.name == 'ReportBody' and p.text.strip() for p in doc.paragraphs)
-    ref_heading_idx = next((idx for idx, p in enumerate(doc.paragraphs) if re.sub(r'\s+', '', p.text) in ('参考文献', 'References', 'REFERENCES')), None)
+    from quality import is_body_paragraph
+    paras = context.paragraphs
+    _sn = context.style_name
+    _pt = context.para_text
+    has_report_body = any(_sn(p) == 'ReportBody' and _pt(p).strip() for p in paras)
+    ref_heading_idx = next((idx for idx, p in enumerate(paras) if re.sub(r'\s+', '', _pt(p)) in ('参考文献', 'References', 'REFERENCES')), None)
     ref_paras = []
     if ref_heading_idx is not None:
-        for p in doc.paragraphs[ref_heading_idx + 1:]:
-            if p.style and p.style.name in ('Heading 1', '标题 1', '一级标题', '章标题'):
+        for p in paras[ref_heading_idx + 1:]:
+            if _sn(p) in ('Heading 1', '标题 1', '一级标题', '章标题'):
                 break
-            if p.text.strip():
+            if _pt(p).strip():
                 ref_paras.append(p)
     ref_para_set = {p._p for p in ref_paras}
+
+    first_h1_idx = next(
+        (idx for idx, p in enumerate(paras) if _sn(p) in ('Heading 1', '标题 1', 'heading 1', '一级标题', '章标题') and re.sub(r'\s+', '', _pt(p)) not in ('摘要', 'Abstract', '参考文献')),
+        None,
+    )
+    body_para_set = {
+        p._p
+        for idx, p in enumerate(paras)
+        if (first_h1_idx is None or idx > first_h1_idx)
+        and (ref_heading_idx is None or idx < ref_heading_idx)
+        and p._p not in ref_para_set
+        and is_body_paragraph(p, _sn(p), _pt(p), has_report_body=has_report_body)
+    }
 
     role_candidates = {
         'body': (
             ['ReportBody', '正文', 'Normal', 'Body Text'],
-            (lambda p: p.style and p.style.name == 'ReportBody' and bool(p.text.strip()))
+            (lambda p: _sn(p) == 'ReportBody' and bool(_pt(p).strip()))
             if has_report_body
-            else (lambda p: p.style and p.style.name in ('Normal', '正文', 'Body Text') and p._p not in ref_para_set and len(p.text.strip()) >= 25),
+            else (
+                (lambda p: p._p in body_para_set)
+                if body_para_set
+                else (lambda p: _sn(p) in ('Normal', '正文', 'Body Text') and p._p not in ref_para_set and len(_pt(p).strip()) >= 25)
+            ),
         ),
-        'h1': (['Heading 1', '标题 1', 'heading 1', '一级标题', '章标题'], lambda p: p.style and p.style.name in ('Heading 1', '标题 1', 'heading 1', '一级标题', '章标题') and bool(p.text.strip())),
-        'h2': (['Heading 2', '标题 2', 'heading 2', '二级标题', '节标题'], lambda p: p.style and p.style.name in ('Heading 2', '标题 2', 'heading 2', '二级标题', '节标题') and bool(p.text.strip())),
-        'h3': (['Heading 3', '标题 3', 'heading 3', '三级标题', '条标题'], lambda p: p.style and p.style.name in ('Heading 3', '标题 3', 'heading 3', '三级标题', '条标题') and bool(p.text.strip())),
-        'title': (['Title', '标题', '论文题目', '论文标题'], lambda p: p.style and p.style.name in ('Title', '标题', '论文题目', '论文标题') and bool(p.text.strip())),
-        'toc_title': ([], lambda p: re.sub(r'\s+', '', p.text) == '目录'),
-        'toc_l1': (['TOC 1', 'toc 1', '目录 1'], lambda p: p.style and re.sub(r'\s+', '', p.style.name).lower() in ('toc1', '目录1') and bool(p.text.strip())),
-        'toc_l2': (['TOC 2', 'toc 2', '目录 2'], lambda p: p.style and re.sub(r'\s+', '', p.style.name).lower() in ('toc2', '目录2') and bool(p.text.strip())),
-        'toc_l3': (['TOC 3', 'toc 3', '目录 3'], lambda p: p.style and re.sub(r'\s+', '', p.style.name).lower() in ('toc3', '目录3') and bool(p.text.strip())),
-        'caption': (['Caption', '题注'], lambda p: ((p.style and p.style.name in ('Caption', '题注')) or bool(re.match(r'^[图表]\s*\d+', p.text.strip()))) and bool(p.text.strip())),
-        'table_note': ([], lambda p: bool(re.match(r'^注[：:]', p.text.strip()))),
+        'h1': (['Heading 1', '标题 1', 'heading 1', '一级标题', '章标题'], lambda p: _sn(p) in ('Heading 1', '标题 1', 'heading 1', '一级标题', '章标题') and bool(_pt(p).strip())),
+        'h2': (['Heading 2', '标题 2', 'heading 2', '二级标题', '节标题'], lambda p: _sn(p) in ('Heading 2', '标题 2', 'heading 2', '二级标题', '节标题') and bool(_pt(p).strip())),
+        'h3': (['Heading 3', '标题 3', 'heading 3', '三级标题', '条标题'], lambda p: _sn(p) in ('Heading 3', '标题 3', 'heading 3', '三级标题', '条标题') and bool(_pt(p).strip())),
+        'title': (['Title', '标题', '论文题目', '论文标题'], lambda p: _sn(p) in ('Title', '标题', '论文题目', '论文标题') and bool(_pt(p).strip())),
+        'toc_title': ([], lambda p: re.sub(r'\s+', '', _pt(p)) == '目录'),
+        'toc_l1': (['TOC 1', 'toc 1', '目录 1'], lambda p: re.sub(r'\s+', '', _sn(p)).lower() in ('toc1', '目录1') and bool(_pt(p).strip())),
+        'toc_l2': (['TOC 2', 'toc 2', '目录 2'], lambda p: re.sub(r'\s+', '', _sn(p)).lower() in ('toc2', '目录2') and bool(_pt(p).strip())),
+        'toc_l3': (['TOC 3', 'toc 3', '目录 3'], lambda p: re.sub(r'\s+', '', _sn(p)).lower() in ('toc3', '目录3') and bool(_pt(p).strip())),
+        'caption': (['Caption', '题注'], lambda p: (_sn(p) in ('Caption', '题注') or bool(re.match(r'^[图表]\s*\d+', _pt(p).strip()))) and bool(_pt(p).strip())),
+        'table_note': ([], lambda p: bool(re.match(r'^注[：:]', _pt(p).strip()))),
         'reference': (['参考文献', 'Bibliography'], lambda p: p._p in ref_para_set),
     }
 
@@ -1174,11 +1143,11 @@ def extract_rules(src):
         rule_set['show_total'] = True
 
     # Detect abstract & TOC layout
-    all_compact = [re.sub(r'\s+', '', p.text) for p in doc.paragraphs]
-    has_toc = any(t == '目录' for t in all_compact) or any('TOC' in ''.join(p._p.xpath('.//w:instrText/text()')) for p in doc.paragraphs)
+    all_compact = [re.sub(r'\s+', '', _pt(p)) for p in paras]
+    has_toc = any(t == '目录' for t in all_compact) or any('TOC' in ''.join(p._p.xpath('.//w:instrText/text()')) for p in paras)
     rule_set['toc'] = has_toc
     if has_toc:
-        toc_instr = next((t for p in doc.paragraphs for t in p._p.xpath('.//w:instrText/text()') if 'TOC' in t), '')
+        toc_instr = next((t for p in paras for t in p._p.xpath('.//w:instrText/text()') if 'TOC' in t), '')
         dm = re.search(r'\\o\s*"1-([123])"', toc_instr)
         if dm:
             rule_set['toc_depth'] = int(dm.group(1))
@@ -1200,7 +1169,7 @@ def extract_rules(src):
                 rule_set['toc_page_num'] = pre + ('restart' if toc_sec['pg_num_start'] == '1' else 'continue')
 
     for role, (style_names, pred) in role_candidates.items():
-        samples = [p for p in doc.paragraphs if pred(p)]
+        samples = [p for p in paras if pred(p)]
         resolved = None
         provenance = None
         if samples:
@@ -1264,7 +1233,7 @@ def extract_rules(src):
         rule_set['table_style'] = 'grid' if has_v else 'three'
 
     # 3) Detect preservable school assets
-    full_text = '\n'.join(p.text for p in doc.paragraphs) + '\n' + '\n'.join(c.text for t in doc.tables for r in t.rows for c in r.cells)
+    full_text = '\n'.join(_pt(p) for p in paras) + '\n' + '\n'.join(c.text for t in context.tables for r in t.rows for c in r.cells)
     detected_assets = dict(
         cover_like=bool(doc.tables and _is_meta_or_review_table(doc.tables[0])),
         inline_images=len(doc.inline_shapes),
@@ -1280,10 +1249,11 @@ def extract_rules(src):
     if detected_assets['textboxes']:
         manual_verify.append(f'模板含 {detected_assets["textboxes"]} 处文本框，请单独检查文本框内字段')
 
+    src_path = Path(src)
     # Validate rule_set via teacher.resolve() to guarantee schema compliance
-    teacher_rule = dict(source=f'模板提取: {src.name}', set=rule_set)
+    teacher_rule = dict(source=f'模板提取: {src_path.name}', set=rule_set)
     try:
-        resolve(dict(profile='teacher', teacher=dict(rules=[teacher_rule], criteria=[dict(source=src.name, item='模板版式核对', status='pending')])))
+        resolve(dict(profile='teacher', teacher=dict(rules=[teacher_rule], criteria=[dict(source=src_path.name, item='模板版式核对', status='pending')])))
         schema_valid = True
         schema_error = None
     except ValueError as exc:
@@ -1291,9 +1261,9 @@ def extract_rules(src):
         schema_error = str(exc)
         manual_verify.append('部分提取字段需手工调整: ' + schema_error)
 
-    return dict(
-        source_file=str(src),
-        sha256=hashlib.sha256(raw).hexdigest(),
+    res = dict(
+        source_file=str(src_path),
+        sha256=context.sha256,
         sections_summary=sections_summary,
         detected_assets=detected_assets,
         extracted_styles=extracted_styles,
@@ -1302,6 +1272,8 @@ def extract_rules(src):
         schema_error=schema_error,
         manual_verify=manual_verify,
     )
+    context._extracted_rules = res
+    return res
 
 
 def _merge_referenced_styles(zt, zb, copied_nodes, extra_chunks):
@@ -1354,6 +1326,14 @@ def _merge_referenced_styles(zt, zb, copied_nodes, extra_chunks):
 def merge_front(template_src, body_src, out_path, front_until=None):
     """Preserve original front pages (cover, logo, declarations) from template_src and prepend
     them cleanly onto generated body_src, remapping media relationships and enforcing OOXML validation."""
+    from cdp.ooxml.doc_convert import is_legacy_doc, resolve_docx_input
+
+    template_src = Path(template_src)
+    body_src = Path(body_src)
+    out_path = Path(out_path)
+    if is_legacy_doc(template_src):
+        with resolve_docx_input(template_src) as converted:
+            return merge_front(converted, body_src, out_path, front_until=front_until)
     if out_path.suffix.lower() != '.docx':
         raise ValueError('输出文件必须为 .docx')
     tpl_raw = template_src.read_bytes()
@@ -1711,6 +1691,14 @@ FOOTER_CT = 'application/vnd.openxmlformats-officedocument.wordprocessingml.foot
 def merge_back(template_src, body_src, out_path, back_from=None):
     """Preserve trailing back-matter pages (e.g. blank review/grading sheet) from template_src
     and append them as an unnumbered trailing section onto body_src with full OOXML validation."""
+    from cdp.ooxml.doc_convert import is_legacy_doc, resolve_docx_input
+
+    template_src = Path(template_src)
+    body_src = Path(body_src)
+    out_path = Path(out_path)
+    if is_legacy_doc(template_src):
+        with resolve_docx_input(template_src) as converted:
+            return merge_back(converted, body_src, out_path, back_from=back_from)
     if out_path.suffix.lower() != '.docx':
         raise ValueError('输出文件必须为 .docx')
     tpl_raw = template_src.read_bytes()
@@ -1942,8 +1930,10 @@ def merge_back(template_src, body_src, out_path, back_from=None):
 if __name__ == '__main__':
     import sys as _sys
     if hasattr(_sys.stdout, 'reconfigure'):
-        try: _sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-        except Exception: pass
+        try:
+            _sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+        except Exception:
+            pass
     ap = argparse.ArgumentParser()
     ap.add_argument('docx', type=Path)
     ap.add_argument('--plan', type=Path)

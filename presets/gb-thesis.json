@@ -180,7 +180,7 @@
           "latin": "Times New Roman",
           "pt": 10.5,
           "bold": false,
-          "align": "justify",
+          "align": "left",
           "exact": 20,
           "before": 0,
           "after": 0

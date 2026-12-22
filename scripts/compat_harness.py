@@ -20,11 +20,17 @@ PACKAGE_FILES = (
     *(f'presets/{name}.json' for name in
       'schema gb-thesis hutb-thesis hutb-design hutb-annual hutb-course csu-thesis whu-thesis nju-thesis'.split()),
     *(f'scripts/{name}.py' for name in (
-        '_version audit biblib check_all citation_tokens cite compat_harness compliance_report diagram diagnostics doctor '
+        '_version audit biblib capture check_all citation_tokens cite compat_harness compliance_report diagram diagnostics doctor '
         'eval_suite evidence init_draft manuscript native presets preview quality report run runner '
         'sanitize selftest session setup_env sources teacher template win_com').split()),
     'scripts/cdp/__init__.py',
+    'scripts/cdp/context.py',
+    'scripts/cdp/builder/__init__.py',
+    'scripts/cdp/builder/xml_helpers.py',
+    'scripts/cdp/builder/images.py',
+    'scripts/cdp/builder/report_builder.py',
     'scripts/cdp/ooxml/__init__.py',
+    'scripts/cdp/ooxml/doc_convert.py',
     'scripts/cdp/ooxml/validate.py',
     'scripts/cdp/ooxml/extract.py',
     'scripts/cdp/ooxml/revise.py',
@@ -32,7 +38,19 @@ PACKAGE_FILES = (
     'scripts/cdp/formula/__init__.py',
     'scripts/cdp/citation/__init__.py',
     'scripts/cdp/audit/__init__.py',
+    'scripts/cdp/audit/docx_audit.py',
+    'scripts/cdp/audit/compliance.py',
+    'scripts/cdp/audit/manuscript.py',
+    'scripts/cdp/audit/gate.py',
     'scripts/cdp/render/__init__.py',
+    'scripts/cdp/render/cache.py',
+    'scripts/cdp/render/contact_sheet.py',
+    'scripts/cdp/render/preview_engine.py',
+    'scripts/cdp/render/visual_qc.py',
+    'scripts/cdp/render/win_com.py',
+    'scripts/cdp/visual/__init__.py',
+    'scripts/cdp/visual/capture.py',
+    'scripts/cdp/visual/diagram.py',
     'scripts/cdp/presets/__init__.py',
 )
 

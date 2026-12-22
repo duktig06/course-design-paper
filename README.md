@@ -5,8 +5,8 @@
 <h1>course-design-paper · 课设与论文助手</h1>
 
 <p>
-  <strong>面向中文课程设计、实验报告与本科/学位论文的开源 Agent Skill + 离线 Python 工具链（v1.3.0）</strong><br>
-  提交课设源码、Markdown/Word 初稿与模板标准即可自运行取证、自动截图并按学术规范配图注；支持 Markdown-First 一步编排可编辑 Word，交稿前逐项核验引文、数据、原生公式与学校格式
+  <strong>面向中文课程设计、实验报告与本科/学位论文的开源 Agent Skill + 离线 Python 工具链（v2.0.0）</strong><br>
+  零重依赖纯 Python 架构：提交课设源码、初稿与模板标准（含 <code>.doc</code>/<code>.docx</code>）即可零 Node.js 实测截图与专业学术绘图、输出零工具指纹的人工级 Word，并完成版面自愈、拼图视觉终审与逐项验收
 </p>
 
 <p>
@@ -20,6 +20,7 @@
 
 <p>
   <a href="https://duktig06.github.io/course-design-paper/"><strong>在线展示页</strong></a> ·
+  <a href="#v2">v2.0 升级亮点</a> ·
   <a href="#preview">输出示例</a> ·
   <a href="#advantages">核心差异</a> ·
   <a href="#features">核心能力</a> ·
@@ -48,6 +49,26 @@
 │   └─ 只装了 Python 3.10+（无 LibreOffice/COM）──→ 自动降级生成 draft.docx + 顶部警示验收报告，在 Word/WPS 更新目录（Tier 2）
 └─ 纯离线命令行（无 AI 账号）──→ python scripts/run.py build paper.md --out ../out（支持 Markdown-First 直出）
 ```
+
+---
+
+<a id="v2"></a>
+## v2.0.0 架构级全量升级亮点与实测提速
+
+在**零新增核心依赖**且 **100% 向后兼容**既有 CLI / 草稿 / 8 套预设的前提下，v2.0.0 从架构、性能、Word 纯净度、版面自愈、视觉引擎与质检六个维度完成重构：
+
+- **真模块化与极致提速**：核心能力下沉至 `scripts/cdp/`，`run.py` 全面进程内调度，`DocxContext` 单次解析复用；引入**智能单轮分页**、**8 槽位并发安全 LibreOffice Profile 池**、**内容寻址 PDF 磁盘缓存（500 MB LRU）**与线程安全并行出图。
+- **零工具指纹的人工级 Word**：彻底移除 `identifier` / `version` 与 `ReportBody` / `ReportCode` 非原生样式，默认自动无损脱敏；克制 `keep_with_next` 消灭满页黑点，`>= 6` 行中等表自动跨页重复表头；修复表头/表体列对齐解耦、参考文献默认左对齐、`note` 前缀幂等去重、可选 `lead`、可定制 `cover_fields`、可配置 `code` 样式与老格式 `.doc` 模板透明转换。
+- **有界版面自愈（Auto-Fit）+ 2×3 拼图终审（Contact Sheet）**：自动检测页底大留白、两端对齐拉散、孤立标题、表头异常折行与出界 5 类视觉瑕疵，在严格规则边界内自动修复（至多 2 轮）；自动生成标注异常红框的 `contact-sheet-*.png`，配合 `--fast` 将 Agent 视觉验收 Token 消耗降低 **80% 以上**。
+- **零依赖视觉引擎**：新增纯 Python 标准库 Chrome/Edge CDP 截图工具 `run.py capture`（免 Node.js/Playwright，支持 2× Retina、元素裁剪、敏感信息 DOM 打码与 `--serve-cmd --copy-work`）；升级四级降级 6 类学术绘图引擎 `run.py diagram`（架构层、E-R 图、流程图/状态机/调用图、含误差棒与灰度纹样的统计图、300 DPI SVG 与离线 Mermaid）。
+
+| 实测场景（Apple Silicon / Python 3.12 / LibreOffice） | v1.3.0 基线 | v2.0.0 实测 | 提速 / 说明 |
+| --- | ---: | ---: | --- |
+| 28 页长论文 `run.py check` 统一质检 | `1.449 s` | **`0.350 s`** | **4.14×**（`DocxContext` 单次解析 + 进程内调度） |
+| 28 页长论文无目录单轮构建（`toc=False, show_total=True`） | `6.696 s` | **`2.352 s`** | **2.85×**（`render_passes=1`，原地回写总页数域缓存） |
+| 28 页长论文温缓存增量构建 | `6.696 s` | **`1.220 s`** | **5.49×**（内容寻址 PDF 缓存 + Profile 复用） |
+| 28 页长论文 `--fast` 拼图优先模式 | `6.696 s` | **`1.119 s`** | **5.98×**（Contact Sheet + 仅导异常页高清大图） |
+| `examples/complete.json` 温缓存构建 / 质检 | `3.826 s` / `0.468 s` | **`0.340 s`** / **`0.132 s`** | **11.25×** / **3.55×** |
 
 ---
 
@@ -126,10 +147,10 @@
 
 | 交稿高频问题 | 通用 AI 对话的常见缺陷 | `course-design-paper` 的工程解法 |
 | --- | --- | --- |
-| **课设代码运行与论文配图** | 只靠静态看代码“脑补”运行结果，无法截真图，手贴截图常缺图号、图注或分页错位 | **隔离副本运行 + 实测取证规范入稿**：`run.py exec` 记录命令与输出 SHA-256 生成 `run-evidence.json`，`capture.cjs` 自动就绪探测、脱敏截图并输出 `figures.json`，按学术规范配齐图号、图题、`注：...` 图注与图后分析 |
+| **课设代码运行与论文配图** | 只靠静态看代码“脑补”运行结果，无法截真图，手贴截图常缺图号、图注或分页错位 | **零依赖实测取证 + 6 类学术绘图**：`run.py exec` 记录命令与输出 SHA-256；`run.py capture` 纯 Python 驱动本机 Chrome/Edge CDP 自动启动、脱敏 2× 截图并产出 `figures.json`；`run.py diagram` 一键绘制架构/E-R/状态机/统计图/SVG/Mermaid |
 | **Markdown 直出与实验数据核实** | 容易编造文献或手动抄错实验数字，正文引用 `[12]` 与文末脱节 | **Markdown-First + Fail-Closed 门禁**：`run.py build paper.md` 一步编排；`data_bindings` 原生绑定本地 JSON / CSV / `.xlsx` / 只读 SQLite（SHA-256 校验 + 格式化白名单）；缺依据直接拦截定稿 |
-| **Word 排版与数学公式** | 粘贴进 Word 后样式混乱、公式变为位图、三线表夹杂竖线或虚线 | **纯 Python 原生生成**：免 Pandoc 将 LaTeX（含 `\limits`/`\nolimits`、`\mathbf{\alpha}`、多行对齐与分段函数）转为可编辑 OMML 公式，真开放式三线表与多节独立页码 |
-| **高校官方模板适配** | 手工套用格式极易破坏学院封面、诚信声明、编号列表与末页评审表 | **三层解耦架构 + 8 套声明式预设**：`presets/*.json` 声明式校验；`--keep-front`/`--keep-back` 自动合并 `numbering.xml` 与安全超链接，支持 `--merge-dry-run` 预检 |
+| **Word 排版与人工自然度** | 粘贴进 Word 后公式变图片、三线表夹杂竖线、满页黑点与半页大空白、残留工具指纹 | **纯净人工级原生 Word + 版面自愈**：免 Pandoc 原生 OMML 公式、零工具指纹原生样式、`>= 6` 行自动跨页重复表头、有界 `--auto-fit` 自动消除页底大留白、2×3 Contact Sheet 视觉巡检 |
+| **高校官方模板适配** | 手工套用格式极易破坏学院封面、诚信声明、编号列表与末页评审表，老 `.doc` 模板打不开 | **三层解耦架构 + `.doc` 透明转换**：8 套声明式 `presets/*.json`；自动将老 `.doc` 模板转为 `.docx` 提取或合并；`--keep-front`/`--keep-back` 自动合并 `numbering.xml` 与安全超链接，支持 `--merge-dry-run` |
 | **按导师批注修订论文** | 整段重写导致原有批注丢失，无法向导师交代具体改动 | **原稿只读 + 全区域原生修订**：覆盖正文、表格单元格、页眉页脚与脚注/尾注区，在副本写入 Word Track Changes 并生成修改对照表 |
 | **交稿前质量与隐私终检** | 依赖人工翻页，易遗漏页边距偏差、AI 误报套话、作者信息与本地路径泄露 | **逐项验收 + 可配置审稿 + 一键脱敏**：统计语境（如 `p < 0.05`）免误杀、支持 `.cdp-lint.json` 学科白名单、`run.py sanitize` 一键清除作者属性、EXIF 与本地路径 |
 
@@ -162,9 +183,9 @@ flowchart LR
 
 只需提供**课设代码、论文（或任务书）与学校模板标准**，即可打通“代码运行 → 关键画面取证 → 论文规范插图”的完整闭环（详见 [运行与截图规范](references/evidence.md) 与 [生成接口](references/tools.md)）：
 
-- **可核验运行取证与脱敏截图**：在**独立工作副本 + 本机回环地址限制（非操作系统级沙箱；另附可选 [Dockerfile.sandbox](examples/Dockerfile.sandbox)）**下运行项目；`run.py exec`（`scripts/runner.py`）自动记录命令、退出码、耗时、脱敏日志与 SHA-256 产出 `run-evidence.json`；Web 项目可通过内置 `scripts/capture.cjs`（Playwright）完成 `plan.json` 校验、`waitForUrl` 就绪探测、重试、邮箱/Token/路径敏感文本自动遮罩，并自动生成可直接入稿的 `figures.json` 块。
-- **符合论文标准的插图与图注排版**：自动以图片形式将实测截图写入 Word 正文（Markdown 支持图注扩展属性 `{width=12 note="..." lead="..." analysis="..."}`），严格落实**正文“先引后见”**（支持 `{fig:label}` 语义标签自动编号）、**规范图号与居中图题**（正文原生 Word `SEQ` 域 `图1`/`图2`，附录 `图A-1`/`附图1` 独立编号）、**标准图注**（`注：...`）以及**图后结果分析段落**。
-- **出版级学术配图后端**：内置 `scripts/diagram.py` 在本机装有 `matplotlib` 时优先输出 **300 DPI 高清 PNG / SVG 矢量图**（支持柱状图、分组柱状图、折线图、散点图与误差棒 `yerr`），无 `matplotlib` 时平滑回退零外部绘图依赖的 Pillow 后端；另支持可编辑分层架构图（`.drawio` + PNG）。
+- **零依赖实测取证与脱敏截图**：在**独立工作副本 + 本机回环地址限制（非操作系统级沙箱；另附可选 [Dockerfile.sandbox](examples/Dockerfile.sandbox)）**下运行项目；`run.py exec` 自动记录命令、退出码、耗时、脱敏日志与 SHA-256 产出 `run-evidence.json`；Web 项目默认使用纯 Python 标准库 `run.py capture` 直连本机 Chrome/Edge CDP（**零 Node.js / Playwright 依赖**，支持 `--serve-cmd --copy-work`、2× Retina、`clipSelector` 元素裁剪、邮箱/Token/路径自动 DOM 打码并输出 `figures.json`，仍保留 `capture.cjs` 作为 `--backend playwright` 可选后端）。
+- **符合论文标准的插图与图注排版**：自动以图片形式将实测截图写入 Word 正文（Markdown 支持图注扩展属性 `{width=12 note="..." lead="..." analysis="..."}`），严格落实**正文“先引后见”**（紧邻前段已引用图表时允许省略重复 `lead`）、**规范图号与居中图题**（正文原生 `SEQ` 域 `图1`/`图2`，附录 `图A-1`/`附图1` 独立编号）、**幂等去重图注**（避免“注：图注：”）以及**图后结果分析段落**。
+- **四级降级 6 类出版级学术绘图引擎**：`run.py diagram <spec.json|spec.mmd|spec.svg> --out <dir>` 覆盖**分层架构图（`layers`）、E-R 图（`er`）、流程图/状态机/调用图（`flow`/`state`/`callgraph`）、含误差棒与灰度纹样的学术统计图（`bar`/`grouped_bar`/`line`/`scatter`/`box`）、300 DPI SVG 与离线 Mermaid**，按 `SVG+CDP -> Matplotlib -> 增强 Pillow -> SVG` 平滑降级。
 
 ### 2. Markdown-First 编译流、多源实验数据绑定与防胡编门禁
 
@@ -172,21 +193,19 @@ flowchart LR
 - **缺依据拦截与多源数据防篡改绑定**：每条核心论点需绑定本地来源摘录、源码位置或实测记录，缺依据自动拦截定稿；正文 `{{metric}}` 与表格 `from_binding` 支持直接绑定本地 **JSON / CSV / 原生 `.xlsx` / 只读 SQLite（单条 `SELECT` 白名单）**，强制 SHA-256 哈希核验与安全格式化白名单（阻断格式字符串注入与超宽内存 DoS）。
 - **可配置正文纯净度与低误报审校**：自动拦截 `[证据...]`、`对应评分项`、Emoji 与未解析 `**加粗**`；对含统计检验语境（如 `p < 0.05`、置信区间、图表引用）自动豁免“显著提升”误报，支持 `.cdp-lint.json` 按学科自定义规则开关与白名单，并分级输出 `error` / `warning` / `style_hint`。
 
-### 3. 免 Pandoc 原生 Word 公式、开放式三线表与七项排版防御
+### 3. 零工具指纹原生 Word、免 Pandoc 公式与版面自愈引擎
 
-- **严格 LaTeX 转 Word 原生 OMML 公式**：不依赖 Pandoc，纯 Python 将行内与块级公式转换为 Word 原生可编辑 OMML 公式，支持多行对齐（`aligned`/`align`/`gather`/`split`）、分段函数（`cases`）、`\limits`/`\nolimits` 到 OMML `limLoc`（`undOvr`/`subSup`）真实映射，以及 `\mathbf{\alpha}`/`\boldsymbol{\beta}` 等希腊符号嵌套；语法错误时精确报告源码行号、上下文片段与拼写修正建议，原始 LaTeX 源码无损保存在 `.docx` 内供随时反查。
-- **七项自动排版防御与动态分页缓存**：
-  1. 图片与图题/图注强制绑定不分离；
-  2. 章节标题防页尾孤立；
-  3. 图片按版心宽高双重自动缩放防出界；
-  4. 超过 12 行的长表自动跨页拆分并每页重复表头（短表保持整表同页）；
-  5. 单行公式过宽自动预警；
-  6. 全样式显式开启孤行控制（`widowControl`）；
-  7. PDF 渲染期动态读取实际页高、逐行锚定题注、归一化书签空白，并启用渲染哈希缓存（17,200 字 / 28 页全量论文 Tier 2 构建约 **0.27s**，Tier 3 全渲染约 **5.06s**）。
+- **纯净人工级 Word + 严格 LaTeX 转原生 OMML**：彻底移除 `identifier` / `version` 与非原生样式名，默认自动无损脱敏；表头与表体列对齐解耦（新增 `header_align`）、参考文献默认左对齐防 URL 拉散、支持可定制 `cover_fields` 与可配置 `code` 样式；纯 Python 将 LaTeX（含 `aligned`/`cases`/`\limits`/`\nolimits`/`\mathbf{\alpha}`）转为可编辑 OMML 并保留无损源码。
+- **版面防御、有界自愈（Auto-Fit）与 Contact Sheet 视觉终审**：
+  1. 克制 `keep_with_next`（仅标题、图→图注、表题→表头→首行），彻底消除满页左侧黑点；
+  2. `>= 6` 行中等及以上表格自动跨页拆分并每页重复表头（`tblHeader` + `cantSplit`），杜绝整表跳页制造半页空白；
+  3. 自动检测页底大留白（> 32%）、两端对齐拉散、孤立标题、表头折行与版心出界 5 类视觉瑕疵；默认开启 `--auto-fit` 自动在严格规则边界内修复（表格自动跨页或图宽 `±12%` 且 `>= 9.5 cm` 微调）；
+  4. 自动生成 2×3 标注红框的 `contact-sheet-*.png`，配合 `--fast` 仅单页高清导出异常页，Agent 视觉验收 Token 消耗降低 **80%+**；
+  5. 智能单轮分页、8 槽位 LibreOffice Profile 池、内容寻址 PDF 磁盘缓存（500 MB LRU）与并行出图（28 页长论文温缓存构建 **1.22s**、`--fast` **1.12s**、`check` **0.35s**）。
 
 ### 4. 8 套声明式高校预设、任意模板提取与无损封面融合（三层架构）
 
-- **声明式预设与 PR 脚手架**：全部内置规则抽离为 `presets/*.json` 并由 `presets/schema.json` 自动校验；通过 `run.py extract "模板.docx" --as-preset-pr` 可一键将本校空白模板转为脱敏的社区预设 PR 草稿。
+- **声明式预设、`.doc` 自动转换与 PR 脚手架**：全部内置规则抽离为 `presets/*.json` 并由 `presets/schema.json` 自动校验；`extract` 与 `build --template` 对老格式 `.doc` 模板自动调用本机 LibreOffice / Word COM 透明转换；通过 `run.py extract "模板.docx" --as-preset-pr` 一键生成脱敏的社区预设 PR 草稿。
 - **无损融合官方原件与合并预检**：`--keep-front` / `--keep-back` 在副本中保留学校官方封面、诚信声明、授权书与末页评审表，自动重映射图片关系、合并 `word/numbering.xml` 编号定义并保留安全 `http(s)` 超链接，支持 `--merge-dry-run` 预检诊断并做 OOXML 完整性强校验。
 - **多节独立页码**：原生支持摘要罗马数字连续编号、目录独立分节、正文 `第 X 页 共 X 页` 或阿拉伯数字重编号、附录 `图A-1`/`表A-1` 独立编号与按页圈码脚注。
 
@@ -257,7 +276,7 @@ flowchart LR
 
 **第 1 步：下载并解压安装包**
 1. 打开 [最新版本下载页](https://github.com/duktig06/course-design-paper/releases/latest)；
-2. 往下滑到 **Assets** 区域，点击下载 `course-design-paper-v1.3.0.zip`（若已有更新版本，下载最新的 `.zip`）；
+2. 往下滑到 **Assets** 区域，点击下载 `course-design-paper-v2.0.0.zip`（若已有更新版本，下载最新的 `.zip`）；
 3. 右键解压，得到一个名为 `course-design-paper` 的文件夹。  
    *注意：点进这个文件夹后，应该直接能看到 `SKILL.md` 和 `scripts` 文件夹；如果多套了一层 `course-design-paper`，请把里面那一层拿出来。*
 
@@ -319,7 +338,7 @@ flowchart LR
   cd course-design-paper
   ```
 - **检查当前电脑环境层级**：运行 `python3 scripts/run.py setup --check`（Windows 将 `python3` 换为 `py -3`）。
-- **自定义路径与扩展**：支持通过环境变量 `CDP_PYTHON` 指定 Python 路径、`SOFFICE` 指定 LibreOffice 路径；需要读取 Excel 评分表时在安装命令后加 `--with-excel`；最小依赖安装可加 `--minimal`；Web 项目自动截图需 Node.js 18+ 与 Playwright（详见 [运行条件](references/runtime.md) 与 [运行与截图规范](references/evidence.md)）。
+- **自定义路径与扩展**：支持通过环境变量 `CDP_PYTHON` 指定 Python 路径、`SOFFICE` 指定 LibreOffice 路径、`CDP_BROWSER` 指定本机 Chrome/Edge 路径、`CDP_CACHE_DIR` 指定构建缓存目录；需要读取 Excel 评分表时在安装命令后加 `--with-excel`；最小依赖安装可加 `--minimal`；Web 实测截图默认使用零依赖纯 Python Chrome/Edge CDP（无需 Node.js/Playwright，详见 [运行条件](references/runtime.md) 与 [运行与截图规范](references/evidence.md)）。
 
 </details>
 
@@ -353,11 +372,13 @@ flowchart LR
 
 | 使用需求 | 对应命令 |
 | --- | --- |
-| **Markdown-First 一步编译 Word 与验收报告** | `python3 scripts/run.py build ../paper.md --out ../paper-out --auto-version` |
+| **Markdown-First 一步编译 Word 与验收报告** | `python3 scripts/run.py build ../paper.md --out ../paper-out --auto-version`（加速巡检加 `--fast`） |
+| **零依赖本机 Chrome/Edge CDP 自动截图** | `python3 scripts/run.py capture ../plan.json ../shots --serve-cmd "python app.py" --cwd ../project --copy-work` |
+| **四级降级 6 类专业学术绘图（JSON/Mermaid/SVG）** | `python3 scripts/run.py diagram ../arch.mmd --out ../figs` |
 | **运行课设命令并生成含 SHA-256 的实测证据** | `python3 scripts/run.py exec --cwd ../project --copy-work --out ../run-evidence.json -- pytest -q` |
-| 体检已有 Word 论文 | `python3 scripts/run.py check "../论文初稿.docx" --summary` |
+| 体检已有 Word 论文（自动关联同目录 `layout.json`） | `python3 scripts/run.py check "../论文初稿.docx" --summary` |
 | 核对 GB/T 7714 引文与文献表 | `python3 scripts/run.py cite audit "../论文初稿.docx" --standard gbt2015` |
-| 提取本校空白模板规则（或生成预设 PR 草稿） | `python3 scripts/run.py extract "../学校模板.docx" --as-preset-pr --preset-id myuni-thesis --school "示例高校"` |
+| 提取本校空白模板规则（支持 `.doc`/`.docx`） | `python3 scripts/run.py extract "../学校模板.docx" --as-preset-pr --preset-id myuni-thesis --school "示例高校"` |
 | 排版并无损保留学校官方封面（支持 `--overwrite`） | `python3 scripts/run.py build ../paper.json --out ../paper-out --template "../学校模板.docx" --keep-front` |
 | 模板合并前只读预检诊断 | `python3 scripts/run.py template "../学校模板.docx" --merge-front ../report.docx --merge-dry-run` |
 | 预检写错或不支持的 LaTeX 公式 | `python3 scripts/run.py formula check ../paper.json` |
@@ -433,4 +454,4 @@ flowchart LR
 
 ---
 
-**English Summary** · `course-design-paper` (v1.3.0) is an open-source Agent Skill and offline Python toolchain for Chinese coursework, lab reports, and university theses. Given coursework source code, a Markdown/Word draft, and a school template specification, it runs commands in an isolated working copy on localhost (`run.py exec` with SHA-256 evidence and Playwright `capture.cjs` with automatic redaction) and embeds sanitized screenshots with academically compliant numbering, captions, notes, and analysis. It supports Markdown-First one-step compilation (`run.py build paper.md`), native OMML equations without Pandoc (`\limits`/`\nolimits`, `\mathbf{\alpha}`, line-numbered diagnostics), open three-line tables, optional 300 DPI Matplotlib charts, native JSON/CSV/`.xlsx`/read-only SQLite data bindings, GB/T 7714 / APA 7 / IEEE / MLA 9 citation auditing, 8 declarative university presets (`presets/*.json`) with lossless cover/numbering/hyperlink preservation (`--keep-front`, `--merge-dry-run`), full-scope advisor Track Changes (body, tables, footnotes), one-click privacy sanitization (`run.py sanitize`), optional Windows Word/WPS COM pagination, Fail-Closed evidence gates, and an item-by-item compliance report.
+**English Summary** · `course-design-paper` (v2.0.0) is an open-source Agent Skill and offline Python toolchain for Chinese coursework, lab reports, and university theses. Built on a modular `scripts/cdp/` architecture with in-process dispatch, single-pass `DocxContext` auditing, persistent LibreOffice profile pooling, and content-addressed PDF caching, it produces pure human-grade, zero-fingerprint native Word documents (`.docx`) with bounded Auto-Fit whitespace repair, 2x3 Contact Sheet visual inspection, transparent legacy `.doc` template conversion, zero-dependency pure-Python Chrome/Edge CDP loopback screenshot capture (`run.py capture`), and a 4-tier 6-type academic diagram engine (`run.py diagram`: architecture layers, E-R, flow/state/callgraph, statistical charts with error bars & grayscale hatches, SVG, and offline Mermaid). It preserves 100% backward compatibility with Markdown-First builds, native OMML equations, GB/T 7714 / APA / IEEE citation auditing, 8 declarative university presets, and Fail-Closed compliance reporting.

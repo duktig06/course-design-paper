@@ -34,6 +34,15 @@ SYMBOL_RE = re.compile(
 QUANTITY = re.compile(
     r'(?<![\d.])([+-]?\d+(?:\.\d+)?)\s*(百分点|%|％|毫秒|秒|分钟|小时|天|人|份|个|例|条|次|倍|年|[a-zA-Z]+)?'
 )
+# Standard codes, cryptographic/protocol/version tokens whose embedded digits are identifiers, not measured quantities
+STANDARD_OR_ALGO_RE = re.compile(
+    r'\b(?:'
+    r'(?:GB(?:/T)?|ISO(?:/IEC)?|IEEE|RFC|FIPS|NIST|ANSI|IEC|ITU-T|W3C|DIN|ASTM|YD/T|SJ/T)\s*[A-Za-z]*\d+(?:[.\-–/]\d+)*'
+    r'|(?:SHA|MD|AES|DES|RSA|ECDSA|HMAC|PBKDF|CRC|UTF|ASCII|Base|IPv|TLS|SSL|SSH|OAuth|JWT|HTTP|HTTPS|TCP|UDP|REST|SQL|HTML|CSS|ECMAScript|ES|SQLite|Python|Node\.js|Java|GCC|Clang|Linux|Windows|macOS)[\s/-]*(?:v?\d+(?:\.[xX\d]+)*)'
+    r'|(?:SM[2349]|X\.509|PKCS#\d+|5G|4G|Wi-?Fi\s*\d+)'
+    r')\b',
+    re.I,
+)
 
 
 def read(path: Path) -> Any:
@@ -209,9 +218,10 @@ def verify_quote_in_file(src_path: Path, quote: str, pdf_page: int | None = None
 
 
 def quantities(text: str) -> dict[tuple[Decimal, str], str]:
-    """Extract normalized ``(numeric_value, unit) -> raw_token`` pairs outside citation brackets."""
+    """Extract normalized ``(numeric_value, unit) -> raw_token`` pairs outside citations and standard/algo codes."""
+    cleaned = STANDARD_OR_ALGO_RE.sub(' ', NUMERIC.sub('', text))
     values: dict[tuple[Decimal, str], str] = {}
-    for match in QUANTITY.finditer(NUMERIC.sub('', text)):
+    for match in QUANTITY.finditer(cleaned):
         unit = (match[2] or '').replace('％', '%')
         values[(Decimal(match[1]), unit)] = match.group().strip()
     return values
@@ -283,7 +293,9 @@ def validate(
     errors: list[str],
     review: list[str],
     base_dir: Path | None = None,
-    *, verified_bindings: dict[str, dict[str, Any]] | None = None,
+    *,
+    verified_bindings: dict[str, dict[str, Any]] | None = None,
+    ctx: Any = None,
 ) -> dict[str, Any]:
     """Validate draft ``claims`` and ``sources`` against the rendered DOCX body text.
 
@@ -296,8 +308,10 @@ def validate(
     from quality import main_paragraphs
 
     refs: list[str] = d.get('references', [])
-    main_ps = list(main_paragraphs(doc, d))
-    lines = [p.text for _, p in main_ps if p.style.name == 'ReportBody']
+    main_ps = list(main_paragraphs(doc, d, ctx=ctx))
+    _sn = ctx.style_name if ctx is not None else (lambda p: p.style.name)
+    _pt = ctx.para_text if ctx is not None else (lambda p: p.text)
+    lines = [_pt(p) for _, p in main_ps if _sn(p) != 'Heading 1']
 
     if main_ps:
         first_el = main_ps[0][1]._p

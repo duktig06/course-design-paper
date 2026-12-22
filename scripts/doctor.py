@@ -164,7 +164,7 @@ def python_candidates(*, versioned_only=False):
     return candidates
 
 
-def _compute_tier(py_ok, packages, renderer, cjk_font, node, playwright_ok=False):
+def _compute_tier(py_ok, packages, renderer, cjk_font, node, playwright_ok=False, browser_ok=False):
     core_ok = py_ok and all(packages.get(p) for p in ("python-docx", "lxml", "Pillow"))
     render_ok = core_ok and bool(packages.get("pypdfium2")) and bool(renderer) and bool(cjk_font)
     if render_ok:
@@ -188,7 +188,7 @@ def _compute_tier(py_ok, packages, renderer, cjk_font, node, playwright_ok=False
         "compliance_report": core_ok,
         "auto_pagination_preview": render_ok,
         "excel_rubric_parsing": py_ok and bool(packages.get("openpyxl")),
-        "web_screenshot_capture": bool(node and playwright_ok),
+        "web_screenshot_capture": bool(browser_ok or (node and playwright_ok)),
     }
     return tier, tier_label, capabilities
 
@@ -213,9 +213,18 @@ def inspect():
     py_ok = sys.version_info >= (3, 10)
     node = shutil.which("node")
     playwright_ok = _detect_playwright(node)
+    browser = None
+    try:
+        from cdp.visual.capture import find_browser
+        browser = find_browser()
+    except Exception:
+        browser = None
     uv = shutil.which("uv")
     launcher = shutil.which("py")
-    tier, tier_label, capabilities = _compute_tier(py_ok, packages, effective_renderer, cjk_font, node, playwright_ok=playwright_ok)
+    tier, tier_label, capabilities = _compute_tier(
+        py_ok, packages, effective_renderer, cjk_font, node,
+        playwright_ok=playwright_ok, browser_ok=bool(browser),
+    )
     sys_name = platform.system()
     os_key = "macos" if sys_name == "Darwin" else ("windows" if sys_name == "Windows" else "linux")
 
@@ -248,6 +257,7 @@ def inspect():
         pandoc=shutil.which("pandoc"),
         node=node,
         playwright=playwright_ok,
+        browser=browser,
         uv=uv,
         tier=tier,
         tier_label=tier_label,
@@ -259,6 +269,8 @@ def inspect():
 if __name__ == "__main__":
     for _stream in (sys.stdout, sys.stderr):
         if hasattr(_stream, "reconfigure"):
-            try: _stream.reconfigure(encoding="utf-8", errors="replace")
-            except Exception: pass
+            try:
+                _stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
     print(json.dumps(inspect(), ensure_ascii=False))

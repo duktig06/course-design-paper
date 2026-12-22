@@ -1,3 +1,3 @@
 """Single Source of Truth for the course-design-paper package version."""
 
-VERSION = "1.3.0"
+VERSION = "2.0.0"

@@ -1163,18 +1163,27 @@ class PaperTests(unittest.TestCase):
         tpl_path = self.root / 'school_template.docx'
         tpl = Document()
         s0 = tpl.sections[0]
-        s0.page_width = Cm(21); s0.page_height = Cm(29.7)
-        s0.top_margin = Cm(3.0); s0.bottom_margin = Cm(2.5); s0.left_margin = Cm(3.0); s0.right_margin = Cm(2.0)
+        s0.page_width = Cm(21)
+        s0.page_height = Cm(29.7)
+        s0.top_margin = Cm(3.0)
+        s0.bottom_margin = Cm(2.5)
+        s0.left_margin = Cm(3.0)
+        s0.right_margin = Cm(2.0)
         tpl.add_paragraph('示例大学本科毕业论文')
         tpl.add_paragraph().add_run().add_picture(str(seal), width=Cm(2.5))
         t = tpl.add_table(rows=2, cols=2)
-        t.cell(0, 0).text = '学生姓名'; t.cell(0, 1).text = '张三'
-        t.cell(1, 0).text = '学　　号'; t.cell(1, 1).text = '20260001'
+        t.cell(0, 0).text = '学生姓名'
+        t.cell(0, 1).text = '张三'
+        t.cell(1, 0).text = '学　　号'
+        t.cell(1, 1).text = '20260001'
         p_decl = tpl.add_paragraph('诚信声明')
         p_decl.paragraph_format.page_break_before = True
         tpl.add_paragraph('本人郑重声明所提交论文系独立完成。')
         s1 = tpl.add_section()
-        s1.top_margin = Cm(3.0); s1.bottom_margin = Cm(2.5); s1.left_margin = Cm(3.0); s1.right_margin = Cm(2.0)
+        s1.top_margin = Cm(3.0)
+        s1.bottom_margin = Cm(2.5)
+        s1.left_margin = Cm(3.0)
+        s1.right_margin = Cm(2.0)
         s1.header.is_linked_to_previous = False
         s1.header.paragraphs[0].text = '示例大学毕业论文'
         tpl.add_paragraph('内容摘要')
@@ -1231,20 +1240,23 @@ class PaperTests(unittest.TestCase):
         self.assertTrue(ver['checks']['ooxml_validate']['ok'])
 
     def test_merge_back_and_universal_run_pipeline(self):
-        import subprocess, sys
+        import subprocess
+        import sys
         # Build a synthetic template with BOTH front cover and trailing review sheet
         tpl_path = self.root / 'full_school_tpl.docx'
         tpl = Document()
         tpl.add_paragraph('测试大学学年论文')
         t_cov = tpl.add_table(rows=1, cols=2)
-        t_cov.cell(0, 0).text = '学生姓名'; t_cov.cell(0, 1).text = '李四'
+        t_cov.cell(0, 0).text = '学生姓名'
+        t_cov.cell(0, 1).text = '李四'
         tpl.add_section()
         tpl.add_paragraph('1　示例章节')
         tpl.add_paragraph('示例正文。')
         tpl.add_section()
         tpl.add_paragraph('测试大学学年论文评审表')
         t_rev = tpl.add_table(rows=2, cols=2)
-        t_rev.cell(0, 0).text = '评审意见'; t_rev.cell(1, 0).text = '评审成绩'
+        t_rev.cell(0, 0).text = '评审意见'
+        t_rev.cell(1, 0).text = '评审成绩'
         tpl.save(tpl_path)
 
         # Build a body-only draft
@@ -1309,7 +1321,8 @@ class PaperTests(unittest.TestCase):
         self.assertIn('测试大学学年论文评审表', mtxt)
 
     def test_tier2_complete_example_passes_while_incomplete_draft_still_blocks(self):
-        import subprocess, sys
+        import subprocess
+        import sys
         run_py = Path(__file__).resolve().parent / 'run.py'
         skill_root = Path(__file__).resolve().parents[1]
         # 1) Complete synthetic example passes in Tier 2 (--draft-only) with manual pagination notice
@@ -1384,7 +1397,7 @@ class PaperTests(unittest.TestCase):
         cov_st = tpl.styles.add_style('SchoolCoverTitle', 1)
         cov_st.font.size = Pt(22)
         cov_st.font.bold = True
-        p0 = tpl.add_paragraph('外校硕士学位论文', style='SchoolCoverTitle')
+        tpl.add_paragraph('外校硕士学位论文', style='SchoolCoverTitle')
         p1 = tpl.add_paragraph('原创性声明')
         p1.paragraph_format.page_break_before = True
         tpl.add_section()
@@ -1690,7 +1703,8 @@ class PaperTests(unittest.TestCase):
         self.assertEqual(clusters[0]['canonical_key'], 'ref4')
 
     def test_shared_bibliography_cli(self):
-        import subprocess, sys
+        import subprocess
+        import sys
         launcher = Path(__file__).with_name('run.py')
         def run_cli(*args):
             return subprocess.check_output([sys.executable, str(launcher), *args], encoding='utf-8', timeout=30)
@@ -1936,7 +1950,8 @@ class PaperTests(unittest.TestCase):
         self.assertTrue(au_tampered['errors'])
 
     def test_session_check_chapter_and_compact_cli_modes(self):
-        import subprocess, sys
+        import subprocess
+        import sys
         ws = self.root / 'sess_ws'
         draft = dict(
             profile='generic',
@@ -2000,7 +2015,8 @@ class PaperTests(unittest.TestCase):
         self.assertNotIn('warnings', bres)  # --compact omits verbose non-blocking fields!
 
     def test_python310_syntax_compatibility_across_all_scripts(self):
-        import ast, re
+        import ast
+        import re
         skill_root = Path(__file__).resolve().parents[1]
         for folder in ('scripts', 'tools'):
             for py_file in sorted((skill_root / folder).glob('*.py')):

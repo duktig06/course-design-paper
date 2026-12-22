@@ -217,7 +217,7 @@
           "latin": "Times New Roman",
           "pt": 12,
           "bold": false,
-          "align": "justify",
+          "align": "left",
           "exact": 22,
           "before": 0,
           "after": 0

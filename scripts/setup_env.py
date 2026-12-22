@@ -9,10 +9,10 @@ import subprocess
 import sys
 import tempfile
 
+import doctor
+
 SCRIPT_DIR = Path(__file__).resolve().parent
 REQ_FILE = SCRIPT_DIR / "requirements.txt"
-
-import doctor
 
 
 def _os_install_hints(os_key, missing, uv_path):
@@ -230,8 +230,10 @@ def verify_environment(py_exe=None):
 if __name__ == "__main__":
     for _stream in (sys.stdout, sys.stderr):
         if hasattr(_stream, "reconfigure"):
-            try: _stream.reconfigure(encoding="utf-8", errors="replace")
-            except Exception: pass
+            try:
+                _stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
     ap = argparse.ArgumentParser(description="Cross-platform environment check, opt-in venv setup, and synthetic Word verification.")
     ap.add_argument("--check", action="store_true", help="Read-only environment audit and OS-specific install plan (default)")
     ap.add_argument("--install", action="store_true", help="Create/reuse an isolated .venv and install Python dependencies (requires user authorization)")

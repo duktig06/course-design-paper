@@ -195,8 +195,10 @@ def build_preset_draft(preset_id, title='【待替换：论文题目】', no_cov
 if __name__ == '__main__':
     for _stream in (sys.stdout, sys.stderr):
         if hasattr(_stream, 'reconfigure'):
-            try: _stream.reconfigure(encoding='utf-8', errors='replace')
-            except Exception: pass
+            try:
+                _stream.reconfigure(encoding='utf-8', errors='replace')
+            except Exception:
+                pass
     ap = argparse.ArgumentParser(description='Declarative university & academic formatting rule presets (presets/*.json).')
     sub = ap.add_subparsers(dest='cmd', required=True)
     sub.add_parser('list', help='List available formatting rule presets')

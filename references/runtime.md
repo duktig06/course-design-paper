@@ -38,9 +38,9 @@ python3 scripts/run.py doctor
 | **Tier 0（纯文本 / 网页 AI）** | 无本地终端或无文件写入权限 | 选题、开题、大纲、分章写作、润色、基于贴入材料的逻辑/内容审稿、GB/T 7714 格式核对 | 分章交付带出处标记的 Markdown 正文、文献表及逐条 Word 手工排版/批注操作清单；绝不把纯文本改名为 `.docx` |
 | **Tier 1（仅 Python 标准库）** | 有终端和 Python 3.10+，但无法安装第三方包（离线/受限沙盒） | Tier 0 + `init_draft.py`（含 `--preset`/`--from-md`）、`presets.py`、`cite.py`（md/bib/ris）、`manuscript.py`（md/txt）、`session.py`、`eval_suite.py` | 产出合法 `draft.json`、Markdown 终稿与引用/文风体检报告，并列出待在本地装包或 Word 中完成的步骤 |
 | **Tier 2（Python + 核心依赖）** | 已装 `python-docx`、`lxml`、`Pillow`（缺 LibreOffice） | Tier 1 + `report.py --draft-only` 生成完整可编辑 Word（三线表、OMML 公式、独立摘要罗马页码、目录、页眉、附录独立编号、圈码脚注）、`template.py`（批注/修订/模板提取 `--extract-rules`/保留原封面 `--merge-front`）、`check_all.py`、`compliance_report.py` | 交付待核验稿并输出逐项格式验收报告，明确提醒用户在 Microsoft Word / WPS 中“更新整个目录”与检查分页 |
-| **Tier 3（完整自动化）** | Tier 2 + `pypdfium2` + LibreOffice + 中文字体 | Tier 2 + `preview.py` 多轮分页与目录页码自动回填、PDF/每页 PNG 渲染、三线表矢量线自动核验 | 交付 `report.docx` 与逐项格式验收报告；提交前仍建议在最终打印设备的 Microsoft Word / WPS 中复核 |
+| **Tier 3（完整自动化）** | Tier 2 + `pypdfium2` + LibreOffice/WinCOM + 中文字体 | Tier 2 + `preview.py` 智能单轮/缓存分页、有界版面自愈（`--auto-fit`）、Contact Sheet 2×3 拼图巡检、PDF/并行 PNG 渲染、三线表矢量核验 | 交付零指纹 `report.docx`、`contact-sheet-*.png` 与逐项格式验收报告；提交前仍建议在最终打印设备的 Microsoft Word / WPS 中复核 |
 
-可选扩展依赖：读取 Excel 评分表需 `openpyxl`（运行 `python3 scripts/run.py setup --install --venv .venv --with-excel`）；网站运行截图需 Node.js 18+ 与 Playwright（在独立临时目录执行 `npm install playwright && npx playwright install chromium`，见 `scripts/capture.cjs`）。
+可选扩展依赖：读取 Excel 评分表需 `openpyxl`（`--with-excel`）；统计图表高清后端可选 `matplotlib`；Web 实测截图与 SVG/Mermaid 300 DPI 绘图已内置**零依赖纯 Python 原生 Chrome/Edge CDP 引擎**（`run.py capture` / `run.py diagram`，自动探测本机 Chrome/Edge，不再强依赖 Node.js + Playwright；保留 `capture.cjs` 作为可选后端）。缓存默认位于 `~/.cache/course-design-paper`（Windows `%LOCALAPPDATA%/course-design-paper/cache`，可用 `CDP_CACHE_DIR` 或 `--no-cache` 控制）。
 
 ### 常见客户端与 Harness 适配说明
 
@@ -68,10 +68,12 @@ python scripts/run.py extract "学校模板.docx" --output extracted_rules.json
 python scripts/run.py init --preset hutb-thesis --title "题目" --cohort "2026届" --output draft.json
 python scripts/run.py init --from-md "初稿.md" --preset hutb-thesis --no-cover --output draft.json
 
-# 4) 一键完整构建流水线（自动判断 Tier 3 分页或 Tier 2 草稿 + 可选保留学校原封面/末页评审表 + 一键质检 + 验收报告.md）
-python scripts/run.py build "draft.json" --out "check-out" --template "学校模板.docx" --keep-front --keep-back --compact
+# 4) 一键完整构建流水线（全进程内调度 + 持久化缓存 + 自动脱敏 + Auto-Fit 版面自愈 + Contact Sheet 拼图）
+python scripts/run.py build "draft.json" --out "check-out" --template "学校模板.docx" --keep-front --keep-back --fast --compact
 
-# 5) 单独调用某项工具（公式校验 / 文献库 / 综合质检 / 格式验收）
+# 5) 单独调用某项工具（零依赖截图 / 6类学术绘图 / 公式校验 / 文献库 / 综合质检 / 格式验收）
+python scripts/run.py capture plan.json shots --serve-cmd "python app.py" --cwd ./proj --copy-work
+python scripts/run.py diagram arch.mmd --out ./figs
 python scripts/run.py formula check "draft.json"
 python scripts/run.py bib backlinks "draft.json"
 python scripts/run.py check "check-out/report.docx" --draft "draft.json" --compact

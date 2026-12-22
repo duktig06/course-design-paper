@@ -1,18 +1,33 @@
-"""10,000+ character synthetic thesis stress benchmark (multi-figure, multi-table, multi-line OMML,
-separate Roman abstracts, appendix, and optional LibreOffice Tier 3 pagination timing)."""
+"""10,000+ character synthetic thesis stress & end-to-end performance benchmark (v2.0.0).
+
+Measures pure DOCX generation (report), unified quality gate (check_all), cold Tier 3 build,
+warm cache build, --fast Contact Sheet build, and no-TOC single-pass build, printing a clear
+v1.3.0 Baseline vs v2.0.0 comparison table and peak memory usage."""
 from __future__ import annotations
 
 import argparse
 import json
-from pathlib import Path
-import shutil
+import os
 import subprocess
 import sys
 import tempfile
 import time
+import tracemalloc
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
+
+# Measured v1.3.0 baseline on 28-page (17,202-unit) synthetic thesis & examples/complete.json
+V130_BASELINE = {
+    'stress_report_sec': 0.261,
+    'stress_check_all_sec': 1.449,
+    'stress_build_cold_sec': 6.696,
+    'stress_build_warm_sec': 6.696,
+    'complete_build_cold_sec': 3.904,
+    'complete_build_warm_sec': 3.826,
+    'complete_check_all_sec': 0.468,
+}
 
 
 def build_stress_draft(work: Path) -> Path:
@@ -71,7 +86,7 @@ def build_stress_draft(work: Path) -> Path:
                     ['500', f'{340 + chap * 10}.0', f'{81 + chap}.4', '76.1%'],
                 ],
                 'note': '全部数值为脱敏合成压测样例。',
-                'analysis': f'结合{{ref}}可知，随着并发上升，优化策略的尾延迟优势逐步扩大。',
+                'analysis': '结合{ref}可知，随着并发上升，优化策略的尾延迟优势逐步扩大。',
             })
 
     refs = [f'作者{i}. 分布式系统性能优化研究之{i}[J]. 测试学报, 202{i % 5}, 10({i}): {i}-{i+8}.' for i in range(1, 11)]
@@ -123,20 +138,66 @@ def build_stress_draft(work: Path) -> Path:
     return draft_path
 
 
+def _run_cli(cmd: list[str], env: dict[str, str]) -> tuple[float, int, str]:
+    t0 = time.monotonic()
+    proc = subprocess.run(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding='utf-8',
+        errors='replace',
+        env=env,
+    )
+    return round(time.monotonic() - t0, 3), proc.returncode, proc.stdout
+
+
+def _format_comparison_table(res: dict) -> str:
+    rows = [
+        ('28页万字论文 · 纯生成 (report)', V130_BASELINE['stress_report_sec'], res.get('tier2_docx_sec')),
+        ('28页万字论文 · 统一质检 (run.py check)', V130_BASELINE['stress_check_all_sec'], res.get('stress_check_all_sec')),
+        ('28页万字论文 · 冷构建 (run.py build)', V130_BASELINE['stress_build_cold_sec'], res.get('tier3_cold_build_sec')),
+        ('28页万字论文 · 温缓存构建 (run.py build)', V130_BASELINE['stress_build_warm_sec'], res.get('tier3_warm_build_sec')),
+        ('28页万字论文 · 快速拼图模式 (--fast)', V130_BASELINE['stress_build_warm_sec'], res.get('tier3_fast_build_sec')),
+        ('28页万字论文 · 无目录单轮构建 (toc=False)', V130_BASELINE['stress_build_cold_sec'], res.get('tier3_notoc_1pass_sec')),
+        ('complete.json · 温缓存构建', V130_BASELINE['complete_build_warm_sec'], res.get('complete_warm_build_sec')),
+        ('complete.json · 统一质检 (run.py check)', V130_BASELINE['complete_check_all_sec'], res.get('complete_check_all_sec')),
+    ]
+    lines = [
+        '',
+        '=== v1.3.0 基线 vs v2.0.0 性能实测对比 ===',
+        f'{"场景":<42} | {"v1.3.0":>8} | {"v2.0.0":>8} | {"加速比":>7}',
+        '-' * 76,
+    ]
+    for label, old_v, new_v in rows:
+        if new_v is None:
+            continue
+        speedup = f'{old_v / max(new_v, 0.001):.2f}x'
+        lines.append(f'{label:<42} | {old_v:>7.3f}s | {new_v:>7.3f}s | {speedup:>7}')
+    return '\n'.join(lines)
+
+
 def main() -> int:
-    ap = argparse.ArgumentParser(description='Run 10,000+ character stress benchmark.')
-    ap.add_argument('--with-preview', action='store_true', help='Also time full LibreOffice Tier 3 pagination')
+    ap = argparse.ArgumentParser(description='Run 10,000+ character stress & v2.0.0 end-to-end benchmark.')
+    ap.add_argument('--with-preview', action='store_true', help='Also benchmark full Tier 3 cold/warm/--fast/1-pass builds')
+    ap.add_argument('--json-only', action='store_true', help='Print JSON only without comparison table')
     args = ap.parse_args()
 
     with tempfile.TemporaryDirectory(prefix='cdp_stress_') as tmp:
         work = Path(tmp)
+        env = os.environ.copy()
+        env['CDP_CACHE_DIR'] = str(work / 'bench_cache')
+
         t0 = time.monotonic()
         draft_path = build_stress_draft(work)
         t_gen = round(time.monotonic() - t0, 3)
 
-        from audit import check
-        from report import Report
+        from cdp.audit.docx_audit import check
+        from cdp.audit.gate import run_all
+        from cdp.builder import Report
         d = json.loads(draft_path.read_text('utf-8'))
+
+        # Measure clean wall-clock timings BEFORE enabling tracemalloc (tracemalloc adds ~3.5x allocation overhead)
         t1 = time.monotonic()
         docx_path = work / 'stress.docx'
         built_doc = Report(d, work).build()
@@ -148,28 +209,89 @@ def main() -> int:
         au = check(docx_path, d, base_dir=work)
         t_audit = round(time.monotonic() - t2, 3)
 
-        res = {
+        t_gate0 = time.monotonic()
+        _ = run_all(docx_path, draft=draft_path)
+        t_inproc_check = round(time.monotonic() - t_gate0, 3)
+
+        tracemalloc.start()
+        _ = Report(d, work).build()
+        _cur_mem, peak_mem = tracemalloc.get_traced_memory()
+        tracemalloc.stop()
+
+        t_cli_chk, _rc_chk, _ = _run_cli(
+            [sys.executable, '-B', '-X', 'utf8', str(ROOT / 'scripts/run.py'), 'check', str(docx_path), '--draft', str(draft_path)],
+            env,
+        )
+
+        # Also time complete.json check_all
+        comp_docx = work / 'complete.docx'
+        comp_d = json.loads((ROOT / 'examples/complete.json').read_text('utf-8'))
+        cdoc = Report(comp_d, ROOT / 'examples').build()
+        cdoc.core_properties.content_status = 'DraftNoPagination'
+        cdoc.save(comp_docx)
+        t_comp_chk, _, _ = _run_cli(
+            [sys.executable, '-B', '-X', 'utf8', str(ROOT / 'scripts/run.py'), 'check', str(comp_docx), '--draft', str(ROOT / 'examples/complete.json')],
+            env,
+        )
+
+        res: dict = {
             'ok': not au['errors'],
             'body_units': au['body']['units'],
             'docx_size_kb': round(docx_path.stat().st_size / 1024, 1),
+            'peak_py_mem_mb': round(peak_mem / (1024 * 1024), 2),
             'draft_build_sec': t_gen,
             'tier2_docx_sec': t_docx,
             'audit_sec': t_audit,
+            'inproc_check_all_sec': t_inproc_check,
+            'stress_check_all_sec': t_cli_chk,
+            'complete_check_all_sec': t_comp_chk,
             'errors': au['errors'],
         }
+
         if args.with_preview:
-            t3 = time.monotonic()
-            out_dir = work / 'tier3_out'
-            pr = subprocess.run(
-                [sys.executable, '-B', '-X', 'utf8', str(ROOT / 'scripts/preview.py'), str(draft_path), str(out_dir)],
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace',
-            )
-            res['tier3_preview_sec'] = round(time.monotonic() - t3, 3)
-            res['tier3_ok'] = pr.returncode == 0
-            if (out_dir / 'layout.json').is_file():
-                lay = json.loads((out_dir / 'layout.json').read_text('utf-8'))
-                res['physical_pages'] = lay.get('physical_pages')
+            run_py = str(ROOT / 'scripts/run.py')
+            out_cold = work / 't3_cold'
+            t_cold, rc_cold, _ = _run_cli([sys.executable, '-B', '-X', 'utf8', run_py, 'build', str(draft_path), '--out', str(out_cold)], env)
+            out_warm = work / 't3_warm'
+            t_warm, rc_warm, _ = _run_cli([sys.executable, '-B', '-X', 'utf8', run_py, 'build', str(draft_path), '--out', str(out_warm)], env)
+            out_fast = work / 't3_fast'
+            t_fast, rc_fast, _ = _run_cli([sys.executable, '-B', '-X', 'utf8', run_py, 'build', str(draft_path), '--out', str(out_fast), '--fast'], env)
+
+            # No-TOC + show_total=True single-pass build
+            d_notoc = json.loads(draft_path.read_text('utf-8'))
+            d_notoc['teacher']['rules'][0]['set']['toc'] = False
+            d_notoc['teacher']['rules'][0]['set'].pop('toc_depth', None)
+            d_notoc['teacher']['rules'][0]['set'].pop('toc_page_num', None)
+            d_notoc['teacher']['rules'][0]['set']['show_total'] = True
+            notoc_p = work / 'stress_notoc.json'
+            notoc_p.write_text(json.dumps(d_notoc, ensure_ascii=False), encoding='utf-8')
+            out_notoc = work / 't3_notoc'
+            t_notoc, rc_notoc, _ = _run_cli([sys.executable, '-B', '-X', 'utf8', run_py, 'build', str(notoc_p), '--out', str(out_notoc), '--fast'], env)
+
+            # examples/complete.json cold + warm
+            out_c1 = work / 'comp_cold'
+            t_c1, _, _ = _run_cli([sys.executable, '-B', '-X', 'utf8', run_py, 'build', str(ROOT / 'examples/complete.json'), '--out', str(out_c1)], env)
+            out_c2 = work / 'comp_warm'
+            t_c2, _, _ = _run_cli([sys.executable, '-B', '-X', 'utf8', run_py, 'build', str(ROOT / 'examples/complete.json'), '--out', str(out_c2)], env)
+
+            lay = json.loads((out_cold / 'layout.json').read_text('utf-8')) if (out_cold / 'layout.json').is_file() else {}
+            lay_nt = json.loads((out_notoc / 'layout.json').read_text('utf-8')) if (out_notoc / 'layout.json').is_file() else {}
+            res.update({
+                'tier3_ok': rc_cold == 0 and rc_warm == 0 and rc_fast == 0 and rc_notoc == 0,
+                'physical_pages': lay.get('physical_pages'),
+                'contact_sheets': lay.get('contact_sheets'),
+                'tier3_cold_build_sec': t_cold,
+                'tier3_warm_build_sec': t_warm,
+                'tier3_fast_build_sec': t_fast,
+                'tier3_notoc_1pass_sec': t_notoc,
+                'tier3_notoc_passes': lay_nt.get('render_passes'),
+                'complete_cold_build_sec': t_c1,
+                'complete_warm_build_sec': t_c2,
+            })
+
         print(json.dumps(res, ensure_ascii=False, indent=2))
+        if not args.json_only:
+            print(_format_comparison_table(res))
         return 0 if res['ok'] else 1
 
 

@@ -25,6 +25,8 @@ CORE_CLEAR_TAGS = (
     'subject',
     'category',
     'comments',
+    'identifier',
+    'version',
 )
 
 APP_CLEAR_TAGS = (
@@ -34,15 +36,25 @@ APP_CLEAR_TAGS = (
 )
 
 
-def _strip_image_metadata(raw: bytes, ext: str) -> tuple[bytes, bool]:
-    """Re-encode PNG/JPEG/WEBP images without EXIF, ICC comments, or XMP chunks."""
+_SAFE_PNG_INFO_KEYS = frozenset({'dpi', 'srgb', 'gamma', 'chromaticity', 'transparency'})
+
+
+def _strip_image_metadata(raw: bytes, ext: str) -> tuple[bytes, bool, bool]:
+    """Re-encode PNG/JPEG/WEBP images without EXIF, ICC comments, or XMP chunks.
+
+    Returns ``(clean_bytes, had_metadata, was_reencoded)``. Clean RGB/RGBA/L PNGs
+    with zero metadata chunks pass through untouched to avoid redundant re-encoding.
+    """
     fmt_map = {'.png': 'PNG', '.jpg': 'JPEG', '.jpeg': 'JPEG', '.webp': 'WEBP'}
     fmt = fmt_map.get(ext.lower())
     if not fmt:
-        return raw, False
+        return raw, False, False
     with Image.open(io.BytesIO(raw)) as im:
         exif = im.info.get('exif') or im.info.get('XML:com.adobe.xmp') or im.info.get('comment')
         had_meta = bool(exif) or any(k.lower() in ('author', 'title', 'source', 'software') for k in im.info)
+        if fmt == 'PNG' and not had_meta and im.mode in ('RGB', 'RGBA', 'L'):
+            if set(im.info.keys()) <= _SAFE_PNG_INFO_KEYS:
+                return raw, False, False
         transposed = ImageOps.exif_transpose(im)
         mode = 'RGB' if fmt == 'JPEG' and transposed.mode not in ('RGB', 'L') else transposed.mode
         clean = transposed.convert(mode)
@@ -52,7 +64,7 @@ def _strip_image_metadata(raw: bytes, ext: str) -> tuple[bytes, bool]:
         if fmt == 'JPEG':
             save_kwargs['quality'] = 92
         clean.save(buf, format=fmt, **save_kwargs)
-        return buf.getvalue(), had_meta
+        return buf.getvalue(), had_meta, True
 
 
 def _clear_xml_tags(xml_bytes: bytes, tag_names: tuple[str, ...]) -> tuple[bytes, int]:
@@ -123,8 +135,9 @@ def sanitize_docx(src: Path, dst: Path, *, overwrite: bool = False) -> dict:
             elif name.startswith('word/media/'):
                 ext = Path(name).suffix.lower()
                 if ext in ('.png', '.jpg', '.jpeg', '.webp'):
-                    data, had_meta = _strip_image_metadata(data, ext)
-                    stats['images_reencoded'] += 1
+                    data, had_meta, reencoded = _strip_image_metadata(data, ext)
+                    if reencoded:
+                        stats['images_reencoded'] += 1
                     if had_meta:
                         stats['images_had_metadata'] += 1
             elif name.endswith(('.xml', '.rels')):
@@ -132,6 +145,20 @@ def sanitize_docx(src: Path, dst: Path, *, overwrite: bool = False) -> dict:
                 stats['paths_scrubbed'] += n
             zout.writestr(info, data)
     return stats
+
+
+def sanitize_docx_inplace(path: Path) -> dict:
+    """Losslessly sanitize a generated ``.docx`` file in-place via an atomic temp file swap."""
+    path = Path(path).resolve()
+    tmp = path.with_suffix(f'.san_{path.stem}.tmp.docx')
+    try:
+        stats = sanitize_docx(path, tmp, overwrite=True)
+        tmp.replace(path)
+        stats['output'] = str(path)
+        return stats
+    finally:
+        if tmp.exists():
+            tmp.unlink(missing_ok=True)
 
 
 def main() -> int:

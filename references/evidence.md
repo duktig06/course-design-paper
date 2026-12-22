@@ -7,23 +7,23 @@
 ## 选择证据
 
 - 临时记录每项测试的输入、预期、实际、结论、证据路径、版本及环境。覆盖正常流程、关键边界和异常恢复，选最有解释力的画面。使用构造数据应标为测试样例，实测指在这组输入上真实执行得到的输出。
-- Web 项目根据真实框架、锁文件和文档启动服务，只绑定本机，等待就绪。使用独立浏览器配置，逐步操作、等待结果、检查 DOM 或导出结果后截图。优先用宿主浏览器能力或本包 capture.cjs。后台或数据库功能可通过本地测试、接口响应和查询前后差异核验。避免拍下连接字符串或登录凭据。
+- Web / GUI 课设**默认要求真实运行截图**：经用户授权后根据真实框架、锁文件和文档在隔离副本启动回环服务，优先用本包内置的**零依赖 Python Chrome/Edge CDP 截图引擎** `python scripts/run.py capture plan.json shots --serve-cmd "..." --cwd ./proj --copy-work`（自动探测本机 Chrome/Edge，2x Retina 高清、支持 `clipSelector` 精准裁剪与敏感文本/DOM 自动打码，收尾自动终止服务并输出可直接嵌入草稿的 `figures.json`），不得仅放抽象架构图充数。后台或数据库功能可通过本地测试、接口响应和查询前后差异核验。避免拍下连接字符串或登录凭据。
 - 桌面项目运行真实窗口，用可用的电脑操作能力截图应用窗口并避开个人资料。CLI 项目编译、记录标准输出和退出码，有终端界面时截取真实窗口，否则保留原始输出并排为代码或表格。图像处理需保留原图、具体参数、输出及指标，展示相同区域和尺度。不能用重新绘制的界面充当实测。
-- 图表用 Graphviz、Mermaid、绘图工具或可复用程序绘制，导出中文字形清晰的高清 PNG，检查每个节点、连线和箭头，黑白打印可辨。系统图依据源代码与调用关系，勿凭项目名补全。图像采集先排除密钥、真实账号、姓名、绝对路径、头像及无关标签页，逐张复查。
+- 图表优先用 `python scripts/run.py diagram <spec.json|spec.mmd|spec.svg> --out <dir>`（四级降级：SVG+CDP 300 DPI → Matplotlib → 增强 Pillow 灰度纹样 → 矢量 SVG），支持分层架构图（`layers`）、E-R 图（`er`）、流程图/状态机/调用图（`flow`/`state`/`callgraph`）、学术统计图（`bar`/`grouped_bar`/`line`/`scatter`/`box`，含误差棒与灰度纹样）、SVG 与离线 Mermaid。系统图依据源代码与调用关系，勿凭项目名补全。图像采集先排除密钥、真实账号、姓名、绝对路径、头像及无关标签页，逐张复查。
 - 运行失败时先定位环境或数据缺口，使用已有测试、合法样例和用户提供的运行记录，说明来源。项目自身缺陷如实报告，未经要求不要改代码以制造通过结果。若课程要求截图且没有证据，说明缺哪一步。
 - 收尾按本次记录的进程和目录精确清理。确保报告重新打开后仍能独立显示所有图片。
 
-## 可选网页截图工具
+## 零依赖网页截图工具（Python CDP 默认，Playwright 可选）
 
-Node.js 18+ 与 Playwright Chromium。可将 capture.cjs 复制到任务临时目录，在该目录安装 playwright 和浏览器，已有 Chrome 可设环境变量 USE_LOCAL_CHROME=1。使用 node capture.cjs plan.json shots。只支持受信任本机测试服务，普通 HTTP 请求限制在回环主机，不能替代运行隔离。无需把用户名密码存入脚本。计划由 Agent 依据实际 DOM 编写。示意如下。
+默认使用 `python scripts/run.py capture plan.json shots`（纯 Python 标准库 RFC 6455 WebSocket + 本机 Chrome/Edge CDP，零 Node.js 依赖；可用 `--serve-cmd "..." --cwd ./proj --copy-work` 一键在隔离副本拉起服务、等待就绪、截图并自动回收子进程；亦可用 `--backend playwright` 调用 `capture.cjs`）。只支持受信任本机回环服务（`127.0.0.1` / `localhost` / `[::1]`）。支持 `goto`/`click`/`fill`/`select`/`wait`/`expect`/`shot`、`viewport`、`deviceScaleFactor`（默认 2.0）、`clipSelector`、`fullPage` 与敏感信息自动 DOM 打码，自动产出 `figures.json`。示意如下：
 
 ```json
-{"url":"http://127.0.0.1:8080/","steps":[
+{"url":"http://127.0.0.1:8080/","viewport":{"width":1280,"height":800},"deviceScaleFactor":2.0,"steps":[
   {"action":"fill","selector":"#query","value":"8"},
   {"action":"click","selector":"#search"},
   {"action":"wait","selector":"#result"},
   {"action":"expect","selector":"#result","text":"下标 2"},
-  {"action":"shot","selector":"main","name":"result.png","mask":[".account"]}
+  {"action":"shot","clipSelector":"main","name":"result.png","mask":[".account"]}
 ]}
 ```
 

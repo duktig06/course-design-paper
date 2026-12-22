@@ -30,6 +30,8 @@
 !/scripts/*.py
 !/scripts/cdp/
 !/scripts/cdp/*.py
+!/scripts/cdp/builder/
+!/scripts/cdp/builder/*.py
 !/scripts/cdp/ooxml/
 !/scripts/cdp/ooxml/*.py
 !/scripts/cdp/formula/
@@ -40,6 +42,8 @@
 !/scripts/cdp/audit/*.py
 !/scripts/cdp/render/
 !/scripts/cdp/render/*.py
+!/scripts/cdp/visual/
+!/scripts/cdp/visual/*.py
 !/scripts/cdp/presets/
 !/scripts/cdp/presets/*.py
 !/scripts/capture.cjs
