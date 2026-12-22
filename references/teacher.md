@@ -62,7 +62,7 @@
   - `appendix_numbering`：`continuous`（默认与正文连续）、`prefix`（`附图1`/`附表1`/`附式(1)`）或 `alpha`（`图A-1`/`表A-1`/`式(A-1)`）。
   - `footnote_fmt`：`decimal`（默认）或 `circled`（圈码 `decimalEnclosedCircle`）；`footnote_restart`：`eachPage`（默认）或 `continuous`。
   - `require_front_pages`：字符串数组，核查文档中是否包含指定前置页面标题（正文顶层用 `front_pages` 数组写入前置页文本，或用 `template.py --merge-front` 保留学校原件）。
-- **细粒度样式角色**：除 `body`、`title`、`h1`、`h2`、`h3`、`caption` 外，还支持 `toc_title`（目录标题）、`toc_l1`/`toc_l2`/`toc_l3`（三级目录条目）、`table_header`（表头）、`table_cell`（表体）、`table_note`（表注）、`abstract_title`/`abstract_en_title`（中英文摘要标题）、`reference`（参考文献条目字体/字号/行距）。均支持 `cn`、`latin`、`pt`、`bold`、`align`（left/center/right/justify）、`before`/`after`/`indent`、固定行距 `exact` 或倍数 `multiple`（二选一）。
+- **细粒度样式角色**：除 `body`、`title`、`h1`、`h2`、`h3`、`caption` 外，还支持 `toc_title`（目录标题）、`toc_l1`/`toc_l2`/`toc_l3`（三级目录条目）、`table_header`（表头）、`table_cell`（表体）、`table_note`（表注）、`abstract_title`/`abstract_en_title`（中英文摘要标题）、`reference`（参考文献条目，默认左对齐 `left`）、`code`（代码块，支持 `cn`/`latin`/`pt`/`exact`/`multiple`/`bg_color`/`border_color`/`max_line_chars`）以及 `cover_fields`（自定义封面字段列表 `[["标签", "meta键"], ...]`）。均支持 `cn`、`latin`、`pt`、`bold`、`align`（left/center/right/justify）、`before`/`after`/`indent`、固定行距 `exact` 或倍数 `multiple`（二选一）。
 - **范围指标（`[下限, 上限]`，单侧不限填 `null`）**：`words`（有效正文字数）、`body_pages`、`physical_pages`、`references`、`foreign_references`（外文文献数）、`figures`、`tables`、`abstract_words`、`abstract_en_words`（英文摘要词数）、`keywords`、`title_chars`（题名字数）、`footnotes`。
 - criteria 逐条写来源 source、项目 item、可选分值 points 和状态 status。提供评分表时不可留空，无评分表时列任务书验收项。live 只用于本人执行或现场事项（含学校原件封面/声明替换、签署与最终打印检查）。
 - 生成后核对 `audit.json` 与 `compliance_report.py --format md` 输出的逐项验收对比报告。若配置不支持某条要求，不得删去或放宽，改用模板验收。

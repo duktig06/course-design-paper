@@ -21,7 +21,7 @@
 如果你希望新增本校的课程设计、学年论文或毕业论文格式预设，请按以下步骤操作：
 
 1. **确认公开出处**：准备好学校教务处或研究生院公开发布的格式规范链接及适用范围（学校、培养层次、年级/届别、文种、不适用的专业类型）。
-2. **编写规则配置**：参考 `scripts/presets.py` 中的 `gb-thesis` 与 `hutb-*` 预设，在 `scripts/presets.py` 中新增规则定义，仅包含公开的页边距、字体字号、行距、标题层级、目录、页眉页脚、三线表与附录编号配置。
+2. **编写规则配置**：参考 `presets/gb-thesis.json` 与 `presets/hutb-*.json` 预设，可直接运行 `python scripts/run.py extract "学校模板.docx" --as-preset-pr --preset-id myuni-thesis --school "示例高校" --output presets/myuni-thesis.json` 生成脱敏草稿，再核对仅保留公开的页边距、字体字号、行距、标题层级、目录、页眉页脚、三线表与附录编号配置（受 `presets/schema.json` 校验）。
 3. **补充文档说明**：在 `references/presets.md` 的内置预设表格中补充对应预设 ID、适用范围与需要用户自备的素材清单。
 4. **同步白名单（如有新文件）**：本仓库 `.gitignore` 采用显式允许列表。若新增文件，需同步更新 `.gitignore` 与 `scripts/compat_harness.py` 中的 `PACKAGE_FILES`。打包脚本也读取这份清单。
 
@@ -30,10 +30,11 @@
 提交 Pull Request 前，请在仓库根目录执行以下检查，确保全部通过：
 
 ```sh
+ruff check scripts tests tools
 python scripts/run.py setup --check
-python scripts/run.py presets list
+python scripts/run.py presets validate
 python scripts/run.py compat --summary
-python scripts/run.py selftest
+python scripts/run.py selftest --full
 python scripts/eval_suite.py benchmark
 python tools/package_release.py --out /tmp/cdp-dist-check
 ```
