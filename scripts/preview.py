@@ -8,11 +8,47 @@ from audit import check,draft_digest
 from citation_tokens import plain_rich
 
 def tight(s):
-    return re.sub(r'\s','',s)
+    return re.sub(r'\s+', '', s)
 
-def render(src,work):
+
+def _norm_heading(s):
+    """Normalize heading text for bookmark comparison across full/half-width spaces and formula spacing."""
+    s = re.sub(r'[\u200b-\u200d\ufeff]', '', str(s))
+    s = s.replace('\u3000', ' ').replace('\xa0', ' ')
+    return re.sub(r'\s+', '', s)
+
+
+def _line_has_caption(page_text, cap):
+    """Match figure/table caption anchored by line to avoid colliding with body prose citations."""
+    lines = [tight(ln) for ln in page_text.splitlines() if ln.strip()]
+    if any(ln == cap for ln in lines):
+        return True
+    # Allow a long caption wrapped cleanly across 2 consecutive lines.
+    for a, b in zip(lines, lines[1:]):
+        if a + b == cap:
+            return True
+    return False
+
+
+def render(src, work, render_cache=None):
+    pdf_out = src.with_suffix('.pdf')
+    doc_hash = hashlib.sha256(src.read_bytes()).hexdigest()
+    if render_cache is not None and doc_hash in render_cache:
+        cached_pdf, cached_backend = render_cache[doc_hash]
+        if Path(cached_pdf).is_file():
+            shutil.copyfile(cached_pdf, pdf_out)
+            return pdf_out, cached_backend
     exe, _ = find_soffice()
-    if not exe:raise SystemExit('Install LibreOffice or set SOFFICE to its executable')
+    if not exe:
+        from win_com import export_pdf_com, find_win_office_com
+        if find_win_office_com():
+            backend = export_pdf_com(src, pdf_out)
+            if render_cache is not None:
+                cache_copy = work / f'cache_{doc_hash[:12]}.pdf'
+                shutil.copyfile(pdf_out, cache_copy)
+                render_cache[doc_hash] = (cache_copy, backend)
+            return pdf_out, backend
+        raise SystemExit('Install LibreOffice (or Word/WPS on Windows) or set SOFFICE to its executable')
     env=os.environ.copy()
     if sys.platform=='darwin' and not env.get('FONTCONFIG_FILE'):
         from xml.sax.saxutils import escape
@@ -49,7 +85,11 @@ def render(src,work):
         env.update(FONTCONFIG_FILE=str(cfg),FONTCONFIG_PATH=str(work))
     subprocess.run([exe,'--headless','-env:UserInstallation='+(work/'profile').as_uri(),
                     '--convert-to','pdf','--outdir',str(work),str(src)],check=True,timeout=120,env=env)
-    return src.with_suffix('.pdf')
+    if render_cache is not None and pdf_out.is_file():
+        cache_copy = work / f'cache_{doc_hash[:12]}.pdf'
+        shutil.copyfile(pdf_out, cache_copy)
+        render_cache[doc_hash] = (cache_copy, 'LibreOffice')
+    return pdf_out, 'LibreOffice'
 
 def measure(doc,report):
     # Region entirely below the text area. Do not infer page one from the first heading.
@@ -87,7 +127,7 @@ def measure(doc,report):
     if end!=len(doc):raise ValueError('正文尾页未连续编号')
     # Pair bookmarks by occurrence, not by title. Repeated subheadings are valid.
     marks=[(m.get_title(),m.get_dest().get_index()) for m in doc.get_toc() if m.get_dest()]
-    if [tight(x[0]) for x in marks]!=[tight(x[1]) for x in report.entries]:
+    if [_norm_heading(x[0]) for x in marks]!=[_norm_heading(x[1]) for x in report.entries]:
         raise ValueError('PDF书签顺序与正文标题不一致，请核查标题样式及字体')
     mapping={str(n):pos-start+1 for (n,s,l),(_,pos) in zip(report.entries,marks)}
     if any(not 1<=v<=end-start for v in mapping.values()):raise ValueError('正文标题落在编号范围外')
@@ -109,23 +149,26 @@ def check_rules(doc,report,stats,by_page):
     width=report.width*72/2.54
     for pos,captions in by_page.items():
         page=doc[pos]
-        body_top=page.get_height()-report.margins[0]*72/2.54
-        strokes=[]
-        available=True
-        for obj in page.get_objects(filter=[pdf.raw.FPDF_PAGEOBJ_PATH]):
-            bounds=getattr(obj,'get_bounds',None) or getattr(obj,'get_pos',None)
-            if not bounds:
-                stats['review'].append(f'物理页{pos+1}需放大检查三线表')
-                available=False
-                break
-            x,y,r,t=bounds()
-            # LibreOffice may draw the header rule twice. Only exclude paths
-            # entirely above the text area when a header rule is configured.
-            if (report.header_spec and report.header_spec.get('border_bottom',True)
-                    and y>body_top and t-y<=5):
-                continue
-            if (abs(r-x-width)<8 and t-y<=5) or (r-x<=5 and t-y>6):
-                strokes.append((round((y+t)/2,2),abs(r-x)>8,pdf.raw.FPDFPageObj_GetDashCount(obj)))
+        try:
+            body_top=page.get_height()-report.margins[0]*72/2.54
+            strokes=[]
+            available=True
+            for obj in page.get_objects(filter=[pdf.raw.FPDF_PAGEOBJ_PATH]):
+                bounds=getattr(obj,'get_bounds',None) or getattr(obj,'get_pos',None)
+                if not bounds:
+                    stats['review'].append(f'物理页{pos+1}需放大检查三线表')
+                    available=False
+                    break
+                x,y,r,t=bounds()
+                # LibreOffice may draw the header rule twice. Only exclude paths
+                # entirely above the text area when a header rule is configured.
+                if (report.header_spec and report.header_spec.get('border_bottom',True)
+                        and y>body_top and t-y<=5):
+                    continue
+                if (abs(r-x-width)<8 and t-y<=5) or (r-x<=5 and t-y>6):
+                    strokes.append((round((y+t)/2,2),abs(r-x)>8,pdf.raw.FPDFPageObj_GetDashCount(obj)))
+        finally:
+            page.close()
         if not available:continue
         horizontal=sum(h for _,h,_ in strokes)
         dashed=sum(d>0 for _,_,d in strokes)
@@ -143,35 +186,42 @@ def check_rules(doc,report,stats,by_page):
 def inspect_page_layout(doc,report,stats,pages,footers):
     """Detect stranded bottom headings, large bottom whitespace before exhibits, and widow lines."""
     suggestions=[]
-    heading_set={tight(s) for _,s,_ in report.entries}
+    heading_set={_norm_heading(s) for _,s,_ in report.entries}
     body_indices=sorted(footers)
     body_bottom=report.margins[1]*72/2.54
-    body_top=842.0-report.margins[0]*72/2.54
-    body_span=max(100.0,body_top-body_bottom)
     for idx_pos,phys_i in enumerate(body_indices):
         lines=[ln.strip() for ln in pages[phys_i].splitlines() if ln.strip()]
         if not lines:continue
         if idx_pos<len(body_indices)-1:
-            last_line=tight(lines[-1])
+            last_line=_norm_heading(lines[-1])
             if last_line in heading_set:
                 msg=f'物理页{phys_i+1}底部疑似孤立标题「{lines[-1][:30]}」，请核对标题与后续正文是否保持同页'
                 stats['review'].append(msg)
                 suggestions.append(dict(page=phys_i+1,kind='orphan_heading',message=msg,fix_hint='检查标题段 keep_with_next 并调整前后图宽'))
-            # Measure vertical empty gap at page bottom from PDF object bounds
+            # Measure vertical empty gap at page bottom from actual PDF page height & object bounds
             page=doc[phys_i]
-            min_y=body_top
-            for obj in page.get_objects():
-                bounds=getattr(obj,'get_bounds',None) or getattr(obj,'get_pos',None)
-                if not bounds:continue
-                x,y,r,t=bounds()
-                if y>body_bottom+4 and t<body_top+4:
-                    if y<min_y:min_y=y
+            try:
+                page_h=page.get_height()
+                body_top=page_h-report.margins[0]*72/2.54
+                body_span=max(100.0,body_top-body_bottom)
+                min_y=body_top
+                for obj in page.get_objects():
+                    bounds=getattr(obj,'get_bounds',None) or getattr(obj,'get_pos',None)
+                    if not bounds:continue
+                    x,y,r,t=bounds()
+                    if y>body_bottom+4 and t<body_top+4:
+                        if y<min_y:min_y=y
+            finally:
+                page.close()
             empty_ratio=(min_y-body_bottom)/body_span
             next_i=body_indices[idx_pos+1]
             next_page=doc[next_i]
-            next_has_img=any(o.type==pdf.raw.FPDF_PAGEOBJ_IMAGE for o in next_page.get_objects())
+            try:
+                next_has_img=any(o.type==pdf.raw.FPDF_PAGEOBJ_IMAGE for o in next_page.get_objects())
+            finally:
+                next_page.close()
             next_lines=[ln.strip() for ln in pages[next_i].splitlines() if ln.strip()]
-            next_starts_h1=bool(next_lines and tight(next_lines[0]) in heading_set)
+            next_starts_h1=bool(next_lines and _norm_heading(next_lines[0]) in heading_set)
             if empty_ratio>0.38 and not next_starts_h1:
                 hint='减小下一页插图 width/max_height 或允许长表自动跨页（allow_split: true）以消除页尾大面积留白' if next_has_img else '核对是否存在超大不可拆分块或手工分页符，可适当调整图宽或拆分长表'
                 msg=f'物理页{phys_i+1}底部留白约占版心 {round(empty_ratio*100)}%，建议优化图宽或布局'
@@ -210,12 +260,17 @@ def verify_render(doc,report,stats,pages,footers):
             prefix=(('图A-' if key=='figure' else '表A-') if app_num=='alpha' else ('附图' if key=='figure' else '附表')) if is_app else base_label
             for j,e in enumerate([b for b in group_items if isinstance(b,dict) and key in b],1):
                 cap=tight(plain_rich(prefix+str(j)+e[key],short=False,appendix_numbering=app_num))
-                found=[k for k in footers if cap in tight(pages[k])]
+                found=[k for k in footers if _line_has_caption(pages[k],cap)]
+                if not found:
+                    found=[k for k in footers if cap in tight(pages[k])]
                 if len(found)!=1:raise ValueError('未找到唯一图表题注，请核对版面或文字提取 '+cap)
                 elif key=='figure':
                     page=doc[found[0]]
-                    if not any(obj.type==pdf.raw.FPDF_PAGEOBJ_IMAGE for obj in page.get_objects()):
-                        raise ValueError('图片可能与题注分离 '+cap)
+                    try:
+                        if not any(obj.type==pdf.raw.FPDF_PAGEOBJ_IMAGE for obj in page.get_objects()):
+                            raise ValueError('图片可能与题注分离 '+cap)
+                    finally:
+                        page.close()
                 else:
                     pos=found[0]
                     by_page.setdefault(pos,[]).append(cap)
@@ -231,12 +286,13 @@ def verify_render(doc,report,stats,pages,footers):
 def paginate(writer,folder,images=True):
     folder=folder.resolve();folder.mkdir(parents=True,exist_ok=False)
     cache={}
+    render_cache={}
     with tempfile.TemporaryDirectory() as tmp:
         work=Path(tmp)
         for pass_id in range(5):
             f=work/f'pass{pass_id}.docx'
             report=writer(f,cache)
-            pdfpath=render(f,work)
+            pdfpath,renderer_name=render(f,work,render_cache=render_cache)
             with pdf.PdfDocument(pdfpath) as doc:
                 stats,pages,footers=measure(doc,report)
                 fresh={k:stats[k] for k in ('pages','body_pages')}
@@ -246,8 +302,11 @@ def paginate(writer,folder,images=True):
                 verify_render(doc,report,stats,pages,footers)
                 if images:
                     for j,p in enumerate(doc):
-                        p.render(scale=1.75).to_pil().save(folder/f'page-{j+1:03}.png')
-                stats['renderer']='LibreOffice'
+                        try:
+                            p.render(scale=1.75).to_pil().save(folder/f'page-{j+1:03}.png')
+                        finally:
+                            p.close()
+                stats['renderer']=renderer_name
                 stats['entries']=[dict(title=s,level=l,page=stats['pages'][str(n)])
                                   for n,s,l in report.entries if report.toc and l<=report.depth]
                 stats['document_sha256']=hashlib.sha256(f.read_bytes()).hexdigest()

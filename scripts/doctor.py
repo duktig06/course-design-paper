@@ -201,13 +201,21 @@ def inspect():
         except PackageNotFoundError:
             packages[name] = None
     renderer, invalid_soffice = find_soffice()
+    win_com = None
+    if not renderer and os.name == "nt":
+        try:
+            from win_com import find_win_office_com
+            win_com = find_win_office_com()
+        except Exception:
+            win_com = None
+    effective_renderer = renderer or win_com
     cjk_font, cjk_fonts = _detect_cjk_fonts()
     py_ok = sys.version_info >= (3, 10)
     node = shutil.which("node")
     playwright_ok = _detect_playwright(node)
     uv = shutil.which("uv")
     launcher = shutil.which("py")
-    tier, tier_label, capabilities = _compute_tier(py_ok, packages, renderer, cjk_font, node, playwright_ok=playwright_ok)
+    tier, tier_label, capabilities = _compute_tier(py_ok, packages, effective_renderer, cjk_font, node, playwright_ok=playwright_ok)
     sys_name = platform.system()
     os_key = "macos" if sys_name == "Darwin" else ("windows" if sys_name == "Windows" else "linux")
 
@@ -233,6 +241,7 @@ def inspect():
         alt_pythons=python_candidates() + ([launcher] if launcher else []),
         packages=packages,
         soffice=renderer,
+        win_office_com=win_com,
         invalid_soffice=invalid_soffice,
         cjk_font=cjk_font,
         cjk_fonts=cjk_fonts,

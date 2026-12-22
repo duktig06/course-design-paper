@@ -19,7 +19,7 @@ PACKAGE_FILES = (
     *(f'scripts/{name}.py' for name in (
         '_version audit biblib check_all citation_tokens cite compat_harness compliance_report diagram doctor '
         'eval_suite evidence init_draft manuscript native presets preview quality report run '
-        'sanitize selftest session setup_env sources teacher template').split()),
+        'sanitize selftest session setup_env sources teacher template win_com').split()),
 )
 
 

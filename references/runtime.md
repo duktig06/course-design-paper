@@ -87,3 +87,27 @@ python scripts/run.py compliance "check-out/report.docx" --preset hutb-thesis --
 4. **受限自动降级**：无终端或装包失败时立即按第 2 节降级矩阵交付对应层级成果，清楚说明未执行项。
 
 Windows 终端重定向可能改编码，必要时用 Python `subprocess` 以 UTF-8 写入文件。命令退出非零时区分依赖缺失、规则未通过与工具故障，绝不把未执行步骤算作通过。
+
+## 5. Windows Word / WPS COM 分页后端与一键更新域操作卡
+
+- **自动 COM 后端（Windows 可选）**：未安装 LibreOffice 时，`preview.py` 与 `doctor.py` 会自动探测本机 Microsoft Word（`Word.Application`）或 WPS（`KWPS.Application`）COM 自动化接口，自动更新目录域并导出 PDF，继续复用 `pypdfium2` 完成 Tier 3 分页与三线表核验（可设 `CDP_WIN_COM=0` 禁用）。
+- **无自动化环境手动更新域操作卡**：
+  1. 在 Microsoft Word 或 WPS 中打开 `draft.docx`；
+  2. 按 `Ctrl+A` 全选正文，按 `F9`（笔记本为 `Fn+F9`）更新全部交叉引用、图表编号域与目录；
+  3. 弹窗选择 **「更新整个目录」**；
+  4. 切换到「打印预览」逐页检查页眉、页码与三线表边框后保存。
+- **Word 一键全量更新域 VBA 宏（含页眉/页脚/目录/图表域）**：
+```vba
+Sub UpdateAllFieldsAndTOC()
+    Dim s As Section, hf As HeaderFooter, toc As TableOfContents
+    ActiveDocument.Fields.Update
+    For Each toc In ActiveDocument.TablesOfContents
+        toc.Update
+    Next toc
+    For Each s In ActiveDocument.Sections
+        For Each hf In s.Headers: hf.Range.Fields.Update: Next hf
+        For Each hf In s.Footers: hf.Range.Fields.Update: Next hf
+    Next s
+    MsgBox "已更新全文域、目录与页眉页脚，请进入打印预览复核。", vbInformation
+End Sub
+```
