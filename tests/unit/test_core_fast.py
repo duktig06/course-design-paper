@@ -96,6 +96,51 @@ class FastUnitTests(unittest.TestCase):
             self.assertNotIn("secret123", res["stdout"])
             self.assertEqual(json.loads(out.read_text("utf-8"))["stdout_sha256"], res["stdout_sha256"])
 
+    def test_phase3_formula_limits_mathbf_and_manuscript_stat_exemption(self):
+        from docx.oxml import OxmlElement as E
+        from lxml import etree
+        import manuscript
+        import native
+
+        om1 = E('m:oMath')
+        native.latex_to_omml(om1, r'\sum\nolimits_{i=1}^{n} \mathbf{\alpha}_i')
+        xml1 = etree.tostring(om1, encoding='unicode')
+        self.assertIn('subSup', xml1)
+        self.assertIn('α', xml1)
+
+        om2 = E('m:oMath')
+        native.latex_to_omml(om2, r'\int\limits_{0}^{1} f(x) dx')
+        self.assertIn('undOvr', etree.tostring(om2, encoding='unicode'))
+
+        err_res = native.validate_latex(r'\alpha + \badcmd{x}')
+        self.assertFalse(err_res['ok'])
+        self.assertIsNotNone(err_res['error'].get('line'))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            md = Path(tmp) / 'stat.md'
+            md.write_text('# 实验\n实验组准确率显著提升（p < 0.01，见表1）。\n', encoding='utf-8')
+            rep = manuscript.check_manuscript(md)
+            self.assertEqual([x for x in rep['prose_flags'] if '显著' in str(x.get('match', ''))], [])
+            self.assertIn('severity_breakdown', rep)
+
+    def test_phase3_merge_dry_run(self):
+        from docx import Document
+        import template
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tpl = Path(tmp) / 'tpl.docx'
+            body = Path(tmp) / 'body.docx'
+            d = Document()
+            d.add_paragraph('封面标题')
+            d.save(tpl)
+            b = Document()
+            b.add_paragraph('正文')
+            b.save(body)
+            rep = template.merge_dry_run(tpl, body, side='front')
+            self.assertTrue(rep['ok'])
+            self.assertTrue(rep['dry_run'])
+            self.assertEqual(rep['elements_selected'], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

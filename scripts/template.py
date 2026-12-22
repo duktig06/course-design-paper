@@ -815,9 +815,9 @@ def change(src, plan, out=None):
                 chunks[doc_name] = serialize(root)
                 chunks['word/comments.xml'] = serialize(croot)
 
-        # 2) Apply silent replacements & tracked changes across document/header/footer
+        # 2) Apply silent replacements & tracked changes across document/header/footer/footnotes/endnotes (table cells included via iter(W+'p'))
         for name in z.namelist():
-            if not (pat_replace or pat_track) or not re.fullmatch(r'word/(document|header[0-9]*|footer[0-9]*)\.xml', name):
+            if not (pat_replace or pat_track) or not re.fullmatch(r'word/(document|header[0-9]*|footer[0-9]*|footnotes|endnotes)\.xml', name):
                 continue
             root = parse(chunks.get(name, z.read(name)))
             dirty = False
@@ -1447,8 +1447,9 @@ def merge_front(template_src, body_src, out_path, front_until=None):
             rid_counter += 1
             return val
 
-        # Remap image/hyperlink relationships referenced inside front_nodes
+        # Remap image/safe-hyperlink relationships referenced inside front_nodes
         rel_attrs = ('{' + R_NS + '}embed', '{' + R_NS + '}id', '{' + R_NS + '}link')
+        hyperlinks_copied = []
         for node in front_nodes:
             # Strip bookmarks in front nodes to avoid ID/name collisions with body TOC/SEQ bookmarks
             for btag in (W + 'bookmarkStart', W + 'bookmarkEnd'):
@@ -1468,7 +1469,18 @@ def merge_front(template_src, body_src, out_path, front_until=None):
                     if not rel_info:
                         raise ValueError(f'模板前置页引用了未知关系 {old_rid}，请手工在 Word 中合并封面')
                     if rel_info['mode'] == 'External':
-                        raise ValueError(f'模板前置页包含外部链接关系 {rel_info["target"]}，已中止合并')
+                        if rel_info['type'].endswith('/hyperlink') and rel_info['target'].startswith(('https://', 'http://')):
+                            new_rid = alloc_rid()
+                            rel_el = ET.SubElement(body_rels_root, '{' + REL_NS + '}Relationship')
+                            rel_el.set('Id', new_rid)
+                            rel_el.set('Type', rel_info['type'])
+                            rel_el.set('Target', rel_info['target'])
+                            rel_el.set('TargetMode', 'External')
+                            rid_remap[old_rid] = new_rid
+                            el.set(attr_name, new_rid)
+                            hyperlinks_copied.append(rel_info['target'])
+                            continue
+                        raise ValueError(f'模板前置页包含不安全的外部链接关系 {rel_info["target"]}，已中止合并')
                     resolved_part = _resolve_target(tpl_rels_name, rel_info['target'])
                     if resolved_part not in zt.namelist():
                         raise ValueError(f'模板缺失资源 {resolved_part}')
@@ -1516,6 +1528,7 @@ def merge_front(template_src, body_src, out_path, front_until=None):
             dest_body.insert(offset, node)
 
         styles_copied = _merge_referenced_styles(zt, zb, front_nodes, extra_chunks)
+        numbering_copied = _merge_referenced_numbering(zt, zb, front_nodes, extra_chunks, body_rels_root, ct_root, alloc_rid)
         extra_chunks['word/document.xml'] = serialize(body_doc)
         extra_chunks[body_rels_name] = serialize(body_rels_root)
         extra_chunks[ct_name] = serialize(ct_root)
@@ -1542,8 +1555,150 @@ def merge_front(template_src, body_src, out_path, front_until=None):
         output=str(out_path),
         front_elements_copied=len(front_nodes),
         media_copied=media_copied,
+        hyperlinks_copied=hyperlinks_copied,
+        numbering_copied=numbering_copied,
         styles_copied=styles_copied,
         ooxml_valid=True,
+    )
+
+
+NUMBERING_REL_TYPE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering'
+NUMBERING_CT = 'application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml'
+
+
+def _merge_referenced_numbering(zt, zb, nodes, extra_chunks, body_rels_root, ct_root, alloc_rid):
+    """Merge word/numbering.xml definitions referenced by numId inside copied template nodes."""
+    if 'word/numbering.xml' not in zt.namelist():
+        return []
+    used_num_ids = set()
+    for node in nodes:
+        for el in node.iter(W + 'numId'):
+            val = el.get(W + 'val')
+            if val and val != '0':
+                used_num_ids.add(val)
+    if not used_num_ids:
+        return []
+
+    tpl_num_root = parse(zt.read('word/numbering.xml'))
+    tpl_nums = {el.get(W + 'numId'): el for el in tpl_num_root.findall(W + 'num')}
+    tpl_abs = {el.get(W + 'abstractNumId'): el for el in tpl_num_root.findall(W + 'abstractNum')}
+
+    if 'word/numbering.xml' in extra_chunks:
+        dst_num_root = parse(extra_chunks['word/numbering.xml'])
+    elif 'word/numbering.xml' in zb.namelist():
+        dst_num_root = parse(zb.read('word/numbering.xml'))
+    else:
+        dst_num_root = ET.Element(W + 'numbering', nsmap={'w': W_NS})
+        rid = alloc_rid()
+        rel_el = ET.SubElement(body_rels_root, '{' + REL_NS + '}Relationship')
+        rel_el.set('Id', rid)
+        rel_el.set('Type', NUMBERING_REL_TYPE)
+        rel_el.set('Target', 'numbering.xml')
+        if not any(e.get('PartName') == '/word/numbering.xml' for e in ct_root.iter('{' + CT_NS + '}Override')):
+            ov = ET.SubElement(ct_root, '{' + CT_NS + '}Override')
+            ov.set('PartName', '/word/numbering.xml')
+            ov.set('ContentType', NUMBERING_CT)
+
+    existing_num = {int(e.get(W + 'numId')) for e in dst_num_root.findall(W + 'num') if str(e.get(W + 'numId', '')).isdigit()}
+    existing_abs = {int(e.get(W + 'abstractNumId')) for e in dst_num_root.findall(W + 'abstractNum') if str(e.get(W + 'abstractNumId', '')).isdigit()}
+    next_num = (max(existing_num) + 1) if existing_num else 1
+    next_abs = (max(existing_abs) + 1) if existing_abs else 1
+
+    num_remap = {}
+    abs_remap = {}
+    copied = []
+    for old_nid in sorted(used_num_ids):
+        num_el = tpl_nums.get(old_nid)
+        if num_el is None:
+            continue
+        abs_ref = num_el.find(W + 'abstractNumId')
+        old_aid = abs_ref.get(W + 'val') if abs_ref is not None else None
+        if old_aid and old_aid not in abs_remap and old_aid in tpl_abs:
+            new_aid = str(next_abs)
+            next_abs += 1
+            cloned_abs = deepcopy(tpl_abs[old_aid])
+            cloned_abs.set(W + 'abstractNumId', new_aid)
+            # Insert abstractNum before first w:num per OOXML schema order
+            first_num = dst_num_root.find(W + 'num')
+            if first_num is not None:
+                dst_num_root.insert(list(dst_num_root).index(first_num), cloned_abs)
+            else:
+                dst_num_root.append(cloned_abs)
+            abs_remap[old_aid] = new_aid
+        new_nid = str(next_num)
+        next_num += 1
+        cloned_num = deepcopy(num_el)
+        cloned_num.set(W + 'numId', new_nid)
+        if old_aid and old_aid in abs_remap:
+            cloned_num.find(W + 'abstractNumId').set(W + 'val', abs_remap[old_aid])
+        dst_num_root.append(cloned_num)
+        num_remap[old_nid] = new_nid
+        copied.append(f'{old_nid}->{new_nid}')
+
+    if num_remap:
+        for node in nodes:
+            for el in node.iter(W + 'numId'):
+                old_v = el.get(W + 'val')
+                if old_v in num_remap:
+                    el.set(W + 'val', num_remap[old_v])
+        extra_chunks['word/numbering.xml'] = serialize(dst_num_root)
+    return copied
+
+
+def merge_dry_run(template_src: Path, body_src: Path, *, side: str = 'front', front_until=None, back_from=None) -> dict:
+    """Preflight diagnostic report for merge_front / merge_back without writing any output file."""
+    with zipfile.ZipFile(template_src) as zt:
+        tpl_doc = parse(zt.read('word/document.xml'))
+        tpl_body = tpl_doc.find(W + 'body')
+        children = [el for el in tpl_body if el.tag != W + 'sectPr']
+        tpl_rels_name = 'word/_rels/document.xml.rels'
+        tpl_rels = {}
+        if tpl_rels_name in zt.namelist():
+            for rel in parse(zt.read(tpl_rels_name)):
+                tpl_rels[rel.get('Id')] = dict(type=rel.get('Type', ''), target=rel.get('Target', ''), mode=rel.get('TargetMode', ''))
+        if side == 'front':
+            boundary = front_until if front_until is not None else min(len(children), 1)
+            for idx, el in enumerate(children):
+                if front_until is None and el.find(f'.//{W}sectPr') is not None:
+                    boundary = idx + 1
+                    break
+            nodes = children[:boundary]
+        else:
+            start = (back_from - 1) if back_from is not None else max(0, len(children) - 1)
+            nodes = children[start:]
+        rel_attrs = ('{' + R_NS + '}embed', '{' + R_NS + '}id', '{' + R_NS + '}link')
+        images, hyperlinks, unsupported, num_ids = [], [], [], set()
+        for node in nodes:
+            for nel in node.iter(W + 'numId'):
+                v = nel.get(W + 'val')
+                if v and v != '0':
+                    num_ids.add(v)
+            for el in node.iter():
+                for an in rel_attrs:
+                    rid = el.get(an)
+                    if not rid or rid not in tpl_rels:
+                        continue
+                    info = tpl_rels[rid]
+                    if info['mode'] == 'External':
+                        if info['type'].endswith('/hyperlink') and info['target'].startswith(('http://', 'https://')):
+                            hyperlinks.append(info['target'])
+                        else:
+                            unsupported.append(f"{rid}:{info['target']}")
+                    elif '/image' in info['type']:
+                        images.append(info['target'])
+                    else:
+                        unsupported.append(f"{rid}:{info['type']}")
+    return dict(
+        ok=not unsupported,
+        dry_run=True,
+        side=side,
+        template=str(template_src),
+        body=str(body_src),
+        elements_selected=len(nodes),
+        images_count=len(set(images)),
+        safe_hyperlinks=sorted(set(hyperlinks)),
+        numbering_ids=sorted(num_ids),
+        unsupported_relations=sorted(set(unsupported)),
     )
 
 
@@ -1650,7 +1805,21 @@ def merge_back(template_src, body_src, out_path, back_from=None):
                         el.set(attr_name, rid_remap[old_rid])
                         continue
                     rel_info = tpl_rels.get(old_rid)
-                    if not rel_info or rel_info['mode'] == 'External' or '/image' not in rel_info['type']:
+                    if not rel_info:
+                        raise ValueError(f'模板尾页引用了未知关系 {old_rid}，请在 Word 中手工追加评审表')
+                    if rel_info['mode'] == 'External':
+                        if rel_info['type'].endswith('/hyperlink') and rel_info['target'].startswith(('https://', 'http://')):
+                            new_rid = alloc_rid()
+                            rel_el = ET.SubElement(body_rels_root, '{' + REL_NS + '}Relationship')
+                            rel_el.set('Id', new_rid)
+                            rel_el.set('Type', rel_info['type'])
+                            rel_el.set('Target', rel_info['target'])
+                            rel_el.set('TargetMode', 'External')
+                            rid_remap[old_rid] = new_rid
+                            el.set(attr_name, new_rid)
+                            continue
+                        raise ValueError(f'模板尾页包含不安全的外部关系 {old_rid}，请在 Word 中手工追加评审表')
+                    if '/image' not in rel_info['type']:
                         raise ValueError(f'模板尾页包含不支持的关系 {old_rid}，请在 Word 中手工追加评审表')
                     resolved_part = _resolve_target(tpl_rels_name, rel_info['target'])
                     if resolved_part not in zt.namelist():
@@ -1738,6 +1907,7 @@ def merge_back(template_src, body_src, out_path, back_from=None):
         dest_body.append(back_sect)
 
         styles_copied = _merge_referenced_styles(zt, zb, back_nodes, extra_chunks)
+        _merge_referenced_numbering(zt, zb, back_nodes, extra_chunks, body_rels_root, ct_root, alloc_rid)
         extra_chunks['word/document.xml'] = serialize(body_doc)
         extra_chunks[body_rels_name] = serialize(body_rels_root)
         extra_chunks[ct_name] = serialize(ct_root)
@@ -1785,6 +1955,7 @@ if __name__ == '__main__':
     ap.add_argument('--front-until', type=int, help='Optional 1-based body element count to keep from template when using --merge-front')
     ap.add_argument('--merge-back', type=Path, help='Preserve trailing review/grading pages from docx and append onto this generated body .docx')
     ap.add_argument('--back-from', type=int, help='Optional 1-based start body element index to keep from template when using --merge-back')
+    ap.add_argument('--merge-dry-run', action='store_true', help='Preflight diagnostic report for --merge-front/--merge-back without writing output')
     a = ap.parse_args()
     if a.validate:
         issues = validate_ooxml(a.docx)
@@ -1801,12 +1972,20 @@ if __name__ == '__main__':
             print(txt)
         raise SystemExit(0)
     if a.merge_front:
+        if a.merge_dry_run:
+            res = merge_dry_run(a.docx, a.merge_front, side='front', front_until=a.front_until)
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+            raise SystemExit(0 if res['ok'] else 1)
         if not a.output:
             ap.error('--merge-front 需要指定 --output 新副本路径')
         res = merge_front(a.docx, a.merge_front, a.output, front_until=a.front_until)
         print(json.dumps(res, ensure_ascii=False, indent=2))
         raise SystemExit(0)
     if a.merge_back:
+        if a.merge_dry_run:
+            res = merge_dry_run(a.docx, a.merge_back, side='back', back_from=a.back_from)
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+            raise SystemExit(0 if res['ok'] else 1)
         if not a.output:
             ap.error('--merge-back 需要指定 --output 新副本路径')
         res = merge_back(a.docx, a.merge_back, a.output, back_from=a.back_from)

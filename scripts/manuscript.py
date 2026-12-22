@@ -183,7 +183,30 @@ def _match_caption(label, text):
     return m.group(1)
 
 
-def check_manuscript(path, terms=None):
+STAT_CONTEXT_RE = re.compile(
+    r'(?:p\s*[<≤=]\s*0?\.\d+|置信区间|t\s*检验|F\s*检验|卡方检验|方差分析|ANOVA|Wilcoxon|Mann-Whitney|显著性水平|表\s*\d|图\s*\d)',
+    re.I,
+)
+
+
+def _load_lint_config(doc_path: Path) -> dict:
+    """Load optional .cdp-lint.json from the manuscript folder or current working directory."""
+    for cand in (doc_path.resolve().parent / '.cdp-lint.json', Path.cwd() / '.cdp-lint.json'):
+        if cand.is_file():
+            try:
+                cfg = json.loads(cand.read_text('utf-8-sig'))
+                if isinstance(cfg, dict):
+                    return cfg
+            except Exception:
+                pass
+    return {}
+
+
+def check_manuscript(path, terms=None, lint_config=None):
+    path = Path(path)
+    cfg = lint_config if isinstance(lint_config, dict) else _load_lint_config(path)
+    disabled_rules = set(cfg.get('disable', []))
+    whitelist = [w for w in cfg.get('whitelist', []) if isinstance(w, str) and w]
     paras, meta = _load_doc(path)
     prose_flags = []
     typography_issues = []
@@ -257,9 +280,16 @@ def check_manuscript(path, terms=None):
         word_units += len(re.findall(r'[\u3400-\u9fff]|[A-Za-z0-9]+', clean))
 
         for label, rx in PROSE_RULES:
+            if label in disabled_rules:
+                continue
             m = rx.search(clean)
             if m:
-                prose_flags.append(dict(paragraph=idx, kind=label, match=m.group(0), excerpt=clean[:80]))
+                matched = m.group(0)
+                if any(w in matched or w in clean for w in whitelist):
+                    continue
+                if '显著' in matched and STAT_CONTEXT_RE.search(clean):
+                    continue
+                prose_flags.append(dict(paragraph=idx, kind=label, severity='style_hint', match=matched, excerpt=clean[:80]))
         for tm_hit in AI_TRANSITIONS.findall(clean):
             transition_hits[tm_hit.rstrip('，,')] += 1
 
@@ -378,6 +408,11 @@ def check_manuscript(path, terms=None):
             estimated_units=word_units,
             figures=len(fig_caps),
             tables=len(tab_caps),
+        ),
+        severity_breakdown=dict(
+            error=len([x for x in hygiene_issues if x.get('kind') in ('占位符残留', '过程元信息泄漏', 'Markdown标记残留')]),
+            warning=len(exhibit_issues) + len(consistency_flags) + len(typography_issues) + len([x for x in hygiene_issues if x.get('kind') not in ('占位符残留', '过程元信息泄漏', 'Markdown标记残留')]),
+            style_hint=len(prose_flags),
         ),
         prose_flags=prose_flags,
         typography_issues=typography_issues,

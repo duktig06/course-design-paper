@@ -174,7 +174,7 @@ _VALID_DELIMS = {
 
 
 class FormulaError(ValueError):
-    """Structured LaTeX formula syntax/compilation error with location and fix suggestion."""
+    """Structured LaTeX formula syntax/compilation error with line number, context snippet, and fix suggestion."""
 
     def __init__(self, message: str, *, code: str = 'FORMULA_ERROR', tex: str = '',
                  position: int | None = None, fix_hint: str = ''):
@@ -183,6 +183,12 @@ class FormulaError(ValueError):
         self.tex = tex
         self.position = position
         self.fix_hint = fix_hint
+        self.line: int | None = None
+        self.snippet = ''
+        if tex and position is not None:
+            pos = max(0, min(int(position), len(tex)))
+            self.line = tex.count('\n', 0, pos) + 1
+            self.snippet = tex[max(0, pos - 18):min(len(tex), pos + 18)]
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -190,6 +196,8 @@ class FormulaError(ValueError):
             'message': str(self),
             'tex': self.tex[:160],
             'position': self.position,
+            'line': self.line,
+            'snippet': self.snippet,
             'fix_hint': self.fix_hint,
         }
 
@@ -336,8 +344,9 @@ def math(parent, obj):
         math(lim, values[1])
         return
     if op == 'nary':
-        if not isinstance(values, list) or len(values) != 4 or not isinstance(values[0], str) or not values[0]:
-            raise FormulaError('nary 需为 [符号(如∑/∫), 下限, 上限, 主体]', code='INVALID_AST')
+        if not isinstance(values, list) or len(values) not in (4, 5) or not isinstance(values[0], str) or not values[0]:
+            raise FormulaError('nary 需为 [符号(如∑/∫), 下限, 上限, 主体(, limLoc)]', code='INVALID_AST')
+        lim_loc = values[4] if len(values) == 5 and values[4] in ('undOvr', 'subSup') else 'undOvr'
         el = E('m:nary')
         parent.append(el)
         pr = E('m:naryPr')
@@ -346,7 +355,7 @@ def math(parent, obj):
         ch.set(qn('m:val'), values[0])
         pr.append(ch)
         loc = E('m:limLoc')
-        loc.set(qn('m:val'), 'undOvr')
+        loc.set(qn('m:val'), lim_loc)
         pr.append(loc)
         if not values[1]:
             sh = E('m:subHide')
@@ -356,7 +365,7 @@ def math(parent, obj):
             uh = E('m:supHide')
             uh.set(qn('m:val'), '1')
             pr.append(uh)
-        for slot, x in zip(('sub', 'sup', 'e'), values[1:]):
+        for slot, x in zip(('sub', 'sup', 'e'), values[1:4]):
             child = E('m:' + slot)
             el.append(child)
             if x:
@@ -718,6 +727,10 @@ class _LatexParser:
 
         if isinstance(base, dict) and '_nary_sym' in base:
             sym = base['_nary_sym']
+            lim_loc = 'subSup' if sym in ('∫', '∬', '∭', '∮') else 'undOvr'
+            while self.peek() in ('\\limits', '\\nolimits'):
+                lim_cmd = self.pop()
+                lim_loc = 'undOvr' if lim_cmd == '\\limits' else 'subSup'
             sub = sup = ''
             seen_sub = seen_sup = False
             while self.peek() in ('_', '^'):
@@ -735,7 +748,7 @@ class _LatexParser:
                 if nxt not in (None, '}', '\\\\', '&', '\\right') and not (nxt or '').startswith('\\end{')
                 else ''
             )
-            return {'nary': [sym, sub, sup, body]}
+            return {'nary': [sym, sub, sup, body, lim_loc]}
 
         sub = sup = None
         while self.peek() in ('_', '^'):
@@ -890,14 +903,21 @@ class _LatexParser:
             if cmd in ('mathtt', 'texttt'):
                 raw = self.parse_raw_text_group(required_for=tok)
                 return {'scr': ['monospace', 'p', raw]}
+            def _resolve_style_text(raw_inner: str) -> str:
+                return re.sub(
+                    r'\\([A-Za-z]+)',
+                    lambda m: GREEK_AND_SYMBOLS.get(m.group(1), m.group(0)),
+                    raw_inner,
+                )
+
             if cmd in ('text', 'mathrm', 'operatorname', 'textrm', 'mbox', 'textup', 'textnormal'):
-                return {'sty': ['p', self.parse_raw_text_group(required_for=tok)]}
+                return {'sty': ['p', _resolve_style_text(self.parse_raw_text_group(required_for=tok))]}
             if cmd in ('mathbf', 'textbf', 'bf'):
-                return {'sty': ['b', self.parse_raw_text_group(required_for=tok)]}
+                return {'sty': ['b', _resolve_style_text(self.parse_raw_text_group(required_for=tok))]}
             if cmd in ('boldsymbol', 'bm', 'pmb'):
-                return {'sty': ['bi', self.parse_raw_text_group(required_for=tok)]}
+                return {'sty': ['bi', _resolve_style_text(self.parse_raw_text_group(required_for=tok))]}
             if cmd in ('mathit', 'textit', 'it', 'emph'):
-                return {'sty': ['i', self.parse_raw_text_group(required_for=tok)]}
+                return {'sty': ['i', _resolve_style_text(self.parse_raw_text_group(required_for=tok))]}
             if cmd in DELIM_SIZERS:
                 return self.parse_delim() if self.peek() in _VALID_DELIMS else ''
             if cmd in ('label', 'tag', 'hspace', 'vspace', 'kern', 'mkern', 'color'):
