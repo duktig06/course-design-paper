@@ -51,12 +51,38 @@ HATCHES = ('', '///', '\\\\\\', 'xxx', '...', '---')
 _SVG_FONT_STACK = '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "SimHei", "Songti SC", sans-serif'
 
 
+_FALLBACK_TTF_CANDIDATES = (
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+    '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf',
+    '/usr/share/fonts/truetype/freefont/FreeSans.ttf',
+    '/System/Library/Fonts/Helvetica.ttc',
+    'C:\\Windows\\Fonts\\arial.ttf',
+)
+
+
 def find_cjk_font() -> Path | None:
     for candidate in CJK_FONT_CANDIDATES:
         p = Path(candidate)
         if p.is_file():
             return p
     return None
+
+
+def _load_font(font_path: Path | None, size: int):
+    """Load TrueType font at ``size`` px, falling back cleanly when CJK fonts are absent."""
+    if font_path and Path(font_path).is_file():
+        return ImageFont.truetype(str(font_path), size)
+    for candidate in _FALLBACK_TTF_CANDIDATES:
+        p = Path(candidate)
+        if p.is_file():
+            try:
+                return ImageFont.truetype(str(p), size)
+            except OSError:
+                continue
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
 
 
 def _nice_ticks(vmin: float, vmax: float, count: int = 5) -> tuple[float, float, list[float]]:
@@ -244,7 +270,7 @@ def _try_matplotlib_chart(data: dict[str, Any], out: Path, font_path: Path | Non
     return target
 
 
-def build_chart(data: dict[str, Any], out: Path, font_path: Path) -> Path:
+def build_chart(data: dict[str, Any], out: Path, font_path: Path | None = None) -> Path:
     """Render a crisp, publication-ready grayscale-distinguishable academic chart (bar/grouped_bar/line/scatter/box)."""
     mpl_out = _try_matplotlib_chart(data, out, font_path)
     if mpl_out is not None:
@@ -280,10 +306,10 @@ def build_chart(data: dict[str, Any], out: Path, font_path: Path) -> Path:
     W, H = 1800, 1100
     img = Image.new('RGB', (W, H), 'white')
     draw = ImageDraw.Draw(img)
-    f_title = ImageFont.truetype(str(font_path), 44)
-    f_axis = ImageFont.truetype(str(font_path), 32)
-    f_tick = ImageFont.truetype(str(font_path), 28)
-    f_val = ImageFont.truetype(str(font_path), 24)
+    f_title = _load_font(font_path, 44)
+    f_axis = _load_font(font_path, 32)
+    f_tick = _load_font(font_path, 28)
+    f_val = _load_font(font_path, 24)
 
     left, right, top, bottom = 190, W - 80, 130, H - 170
     plot_w, plot_h = right - left, bottom - top
@@ -861,7 +887,7 @@ def _build_sequence_svg(data: dict[str, Any]) -> tuple[str, int, int]:
 def _render_svg_fallback_pillow(data: dict[str, Any], out: Path, font_path: Path | None, stem: str = 'diagram') -> Path:
     """Tier 3 Pillow fallback for graph/ER diagrams when Chrome/Edge browser is unavailable."""
     out.mkdir(parents=True, exist_ok=True)
-    font = ImageFont.truetype(str(font_path), 28) if (font_path and font_path.is_file()) else ImageFont.load_default()
+    font = _load_font(font_path, 28)
     items = data.get('entities') or data.get('nodes') or data.get('actors') or []
     w, h = 1400, max(600, 140 + len(items) * 100)
     img = Image.new('RGB', (w, h), 'white')
@@ -891,13 +917,13 @@ def _emit_svg_and_png(svg_str: str, w: int, h: int, out: Path, *, stem: str = 'd
     return {'ok': True, 'tier': 4, 'backend': 'svg-only', 'svg': str(svg_path), 'png': None}
 
 
-def build_layers(data: dict[str, Any], out: Path, font_path: Path) -> dict[str, Any]:
+def build_layers(data: dict[str, Any], out: Path, font_path: Path | None = None) -> dict[str, Any]:
     """Build layered system architecture diagram (.drawio + 300 DPI PNG)."""
     layers = data.get('layers')
     if not isinstance(layers, list) or not 1 <= len(layers) <= 8 or not all(isinstance(row, list) and 1 <= len(row) <= 5 for row in layers):
         raise ValueError('请提供 1～8 层、每层 1～5 个节点的 layers 结构，复杂图请拆分')
-    family = ImageFont.truetype(str(font_path), 42)
-    edge_font = ImageFont.truetype(str(font_path), 28)
+    family = _load_font(font_path, 42)
+    edge_font = _load_font(font_path, 28)
     width = max(map(len, layers)) * 300
     h = len(layers) * 170
     img = Image.new('RGB', (width * 3, h * 3), 'white')
@@ -1033,11 +1059,13 @@ def build(data: dict[str, Any], out: Path, font: Path | None = None) -> dict[str
         return build(parsed, out, font_path)
 
     dtype = str(data.get('type', '')).lower()
+    font_warn = None if (font_path and font_path.is_file()) else '未自动探测到中文字体，已降级使用默认字体；中文图元建议安装中文字体或显式传入字体路径'
     if 'chart' in data:
-        if not font_path or not font_path.is_file():
-            raise ValueError('未自动探测到中文字体，请显式传入本地 .ttf/.ttc 字体路径')
         target = build_chart(data, out, font_path)
-        return {'ok': True, 'backend': 'chart', 'png': str(target)}
+        res = {'ok': True, 'backend': 'chart', 'png': str(target)}
+        if font_warn:
+            res['font_warning'] = font_warn
+        return res
 
     if dtype == 'er' or 'entities' in data:
         svg_str, w, h = _build_er_svg(data)
@@ -1051,9 +1079,10 @@ def build(data: dict[str, Any], out: Path, font: Path | None = None) -> dict[str
         svg_str, w, h = _build_graph_svg(data, kind=dtype or 'flow')
         return _emit_svg_and_png(svg_str, w, h, out, stem='diagram', fallback_data=data, font_path=font_path)
 
-    if not font_path or not font_path.is_file():
-        raise ValueError('未自动探测到中文字体，请显式传入本地 .ttf/.ttc 字体路径')
-    return build_layers(data, out, font_path)
+    res = build_layers(data, out, font_path)
+    if font_warn:
+        res['font_warning'] = font_warn
+    return res
 
 
 def build_from_file(src: Path, out: Path, font: Path | None = None) -> dict[str, Any]:
