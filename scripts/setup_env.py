@@ -55,6 +55,26 @@ def _os_install_hints(os_key, missing, uv_path):
     return hints
 
 
+def _utf8_env():
+    env = os.environ.copy()
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    return env
+
+
+def _run_utf8(cmd, timeout=120, merge_stderr=True):
+    return subprocess.run(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT if merge_stderr else subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=timeout,
+        env=_utf8_env(),
+    )
+
+
 def install_venv(venv_dir, with_excel=False):
     """Create or reuse an isolated .venv and install required Python packages (never touches global Python)."""
     venv_dir = Path(venv_dir).resolve()
@@ -70,10 +90,10 @@ def install_venv(venv_dir, with_excel=False):
             if not base_py:
                 return dict(ok=False, venv=str(venv_dir), steps=steps, error="未找到 Python 3.10+ 解释器，请先按 install_hints 安装 Python 3.12 或 uv")
             cmd = [base_py, "-m", "venv", str(venv_dir)]
-        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=180)
+        res = _run_utf8(cmd, timeout=180)
         if uv and res.returncode != 0:
             cmd = [uv, "venv", str(venv_dir)]
-            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=180)
+            res = _run_utf8(cmd, timeout=180)
         steps.append(dict(step="create_venv", cmd=cmd, returncode=res.returncode, output=res.stdout[-500:]))
         if res.returncode != 0:
             return dict(ok=False, venv=str(venv_dir), steps=steps, error="创建虚拟环境失败")
@@ -85,7 +105,7 @@ def install_venv(venv_dir, with_excel=False):
     cmd.extend(["-r", str(REQ_FILE)])
     if with_excel:
         cmd.append("openpyxl")
-    res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=300)
+    res = _run_utf8(cmd, timeout=300)
     steps.append(dict(step="install_packages", cmd=cmd, returncode=res.returncode, output=res.stdout[-800:]))
     if res.returncode != 0:
         return dict(ok=False, venv=str(venv_dir), python=str(py_exe), steps=steps, error="依赖安装失败（如处于无网或受限环境，将自动降级为 Tier 1/Tier 0）")
@@ -99,10 +119,7 @@ def verify_environment(py_exe=None):
     with tempfile.TemporaryDirectory(prefix="cdp_env_verify_") as tmp:
         root = Path(tmp)
         # 1) Inspect doctor with target python
-        doc_res = subprocess.run(
-            [py, "-B", "-X", "utf8", str(SCRIPT_DIR / "doctor.py")],
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60,
-        )
+        doc_res = _run_utf8([py, "-B", "-X", "utf8", str(SCRIPT_DIR / "doctor.py")], timeout=60, merge_stderr=False)
         if doc_res.returncode != 0:
             return dict(ok=False, python=py, error="doctor.py 运行失败: " + doc_res.stderr)
         env_info = json.loads(doc_res.stdout)
@@ -166,26 +183,17 @@ def verify_environment(py_exe=None):
         }
         draft_path.write_text(json.dumps(draft_obj, ensure_ascii=False, indent=2), encoding="utf-8")
 
-        r1 = subprocess.run(
-            [py, "-B", "-X", "utf8", str(SCRIPT_DIR / "report.py"), str(draft_path), str(docx_path), "--draft-only"],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=120,
-        )
+        r1 = _run_utf8([py, "-B", "-X", "utf8", str(SCRIPT_DIR / "report.py"), str(draft_path), str(docx_path), "--draft-only"], timeout=120)
         checks["build_docx"] = dict(ok=r1.returncode == 0 and docx_path.is_file(), output=r1.stdout.strip())
         if not checks["build_docx"]["ok"]:
             return dict(ok=False, python=py, checks=checks, error="测试 Word 生成失败")
 
         # 3) OOXML validate
-        r2 = subprocess.run(
-            [py, "-B", "-X", "utf8", str(SCRIPT_DIR / "template.py"), str(docx_path), "--validate"],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60,
-        )
+        r2 = _run_utf8([py, "-B", "-X", "utf8", str(SCRIPT_DIR / "template.py"), str(docx_path), "--validate"], timeout=60)
         checks["ooxml_validate"] = dict(ok=r2.returncode == 0, output=r2.stdout.strip())
 
         # 4) Compliance report check
-        r3 = subprocess.run(
-            [py, "-B", "-X", "utf8", str(SCRIPT_DIR / "compliance_report.py"), str(docx_path), "--draft", str(draft_path)],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60,
-        )
+        r3 = _run_utf8([py, "-B", "-X", "utf8", str(SCRIPT_DIR / "compliance_report.py"), str(docx_path), "--draft", str(draft_path)], timeout=60)
         try:
             comp_data = json.loads(r3.stdout)
             comp_ok = r3.returncode == 0 and comp_data["summary_counts"]["FAIL"] == 0
@@ -196,10 +204,7 @@ def verify_environment(py_exe=None):
         # 5) Optional LibreOffice full pagination verification
         if env_info["capabilities"]["auto_pagination_preview"]:
             out_dir = root / "preview_check"
-            r4 = subprocess.run(
-                [py, "-B", "-X", "utf8", str(SCRIPT_DIR / "preview.py"), str(draft_path), str(out_dir)],
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=180,
-            )
+            r4 = _run_utf8([py, "-B", "-X", "utf8", str(SCRIPT_DIR / "preview.py"), str(draft_path), str(out_dir)], timeout=180)
             checks["libreoffice_preview"] = dict(ok=r4.returncode == 0 and (out_dir / "report.docx").is_file(), output=r4.stdout.strip()[-400:])
         else:
             checks["libreoffice_preview"] = dict(ok=None, skipped=True, reason="未检测到 LibreOffice 或 pypdfium2，已自动降级为 Tier 2（Word/WPS 中更新目录即可）")
@@ -210,9 +215,10 @@ def verify_environment(py_exe=None):
 
 
 if __name__ == "__main__":
-    if hasattr(sys.stdout, "reconfigure"):
-        try: sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-        except Exception: pass
+    for _stream in (sys.stdout, sys.stderr):
+        if hasattr(_stream, "reconfigure"):
+            try: _stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception: pass
     ap = argparse.ArgumentParser(description="Cross-platform environment check, opt-in venv setup, and synthetic Word verification.")
     ap.add_argument("--check", action="store_true", help="Read-only environment audit and OS-specific install plan (default)")
     ap.add_argument("--install", action="store_true", help="Create/reuse an isolated .venv and install Python dependencies (requires user authorization)")

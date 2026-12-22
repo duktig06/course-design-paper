@@ -57,19 +57,23 @@ def measure(doc,report):
     roman_re=re.compile(r'^[IVXLCDMivxlcdm]+$')
     for i,p in enumerate(doc):
         t=p.get_textpage()
-        y=min(54,report.margins[1]*72/2.54-1)
-        value=t.get_text_bounded(0,0,p.get_width(),y).strip()
-        if value:
-            digits=[int(v) for v in re.findall(r'\d+',value)]
-            if digits:
-                footers[i]=digits
-            elif roman_re.fullmatch(re.sub(r'\s+','',value)):
-                roman[i]=re.sub(r'\s+','',value)
-            else:
-                raise ValueError(f'物理页 {i+1} 页脚无法识别：{value}')
-        pages.append(t.get_text_bounded(0,y,p.get_width(),p.get_height()))
-        if not pages[-1].strip():issues.append(f'检查空白或纯图片页 {i+1}')
-        if abs(p.get_width()-595)>2 or abs(p.get_height()-842)>2:issues.append(f'纸张异常 {i+1}')
+        try:
+            y=min(54,report.margins[1]*72/2.54-1)
+            value=t.get_text_bounded(0,0,p.get_width(),y).strip()
+            if value:
+                digits=[int(v) for v in re.findall(r'\d+',value)]
+                if digits:
+                    footers[i]=digits
+                elif roman_re.fullmatch(re.sub(r'\s+','',value)):
+                    roman[i]=re.sub(r'\s+','',value)
+                else:
+                    raise ValueError(f'物理页 {i+1} 页脚无法识别：{value}')
+            pages.append(t.get_text_bounded(0,y,p.get_width(),p.get_height()))
+            if not pages[-1].strip():issues.append(f'检查空白或纯图片页 {i+1}')
+            if abs(p.get_width()-595)>2 or abs(p.get_height()-842)>2:issues.append(f'纸张异常 {i+1}')
+        finally:
+            t.close()
+            p.close()
     if not footers:raise ValueError('找不到正文页脚，请核对分节和字体')
     start=min(footers);end=max(footers)+1
     expect_front=report.has_cover or bool(report.front_pages) or report.toc or (report.abstract_layout=='separate' and bool(report.d.get('abstract')))
@@ -185,9 +189,16 @@ def verify_render(doc,report,stats,pages,footers):
         actual=[]
         for phys in stats['toc_physical']:
             p=doc[phys-1]
-            # Read only the page-number column at the right tab stop.
-            right=p.get_width()-report.margins[3]*72/2.54
-            tx=p.get_textpage().get_text_bounded(right-32,54,right+4,p.get_height()-40)
+            try:
+                # Read only the page-number column at the right tab stop.
+                right=p.get_width()-report.margins[3]*72/2.54
+                tp=p.get_textpage()
+                try:
+                    tx=tp.get_text_bounded(right-32,54,right+4,p.get_height()-40)
+                finally:
+                    tp.close()
+            finally:
+                p.close()
             actual.extend(int(v) for v in re.findall(r'(\d+)\s*$',tx,re.M))
         expected=[stats['pages'][str(n)] for n,s,l in report.entries if l<=report.depth]
         if actual!=expected:raise ValueError('打印目录与实际正文页码不一致，请检查制表位、超长标题、字体及域缓存：'+str((actual,expected)))

@@ -908,8 +908,13 @@ def verify_online_entry(entry_text: str, idx: int = 1, timeout: int = 12) -> dic
         return dict(index=idx, status='unverified_manual_check', source=provider,
                     issues=['未找到高置信匹配，需核对出版记录或原件'])
     except HTTPError as exc:
-        status = 'doi_not_found' if doi and exc.code == 404 else 'lookup_unavailable'
-        return dict(index=idx, status=status, source=provider, issues=[f'HTTP {exc.code}，请另查出版记录'])
+        code = exc.code
+        try:
+            exc.close()
+        except Exception:
+            pass
+        status = 'doi_not_found' if doi and code == 404 else 'lookup_unavailable'
+        return dict(index=idx, status=status, source=provider, issues=[f'HTTP {code}，请另查出版记录'])
     except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
         return dict(index=idx, status='lookup_unavailable', source=provider, issues=[str(exc)])
 

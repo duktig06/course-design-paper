@@ -74,7 +74,14 @@ def read(path):
         import pypdfium2 as pdf
         with pdf.PdfDocument(path) as doc:
             for i,page in enumerate(doc,1):
-                text=page.get_textpage().get_text_bounded().strip()
+                try:
+                    tp=page.get_textpage()
+                    try:
+                        text=tp.get_text_bounded().strip()
+                    finally:
+                        tp.close()
+                finally:
+                    page.close()
                 print('第',i,'页',text or '【复核】未识别出文字，需逐页看图或 OCR')
     elif ext in ('.txt','.md','.csv','.tsv','.json','.bib','.ris','.yaml','.yml'):
         for i,line in enumerate(path.read_text('utf-8-sig').splitlines(),1):

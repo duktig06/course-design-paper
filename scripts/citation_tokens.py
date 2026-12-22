@@ -95,6 +95,33 @@ def _read_json_path(obj: Any, dotted: str) -> Any:
     return cur
 
 
+_SAFE_BINDING_FORMAT = re.compile(
+    r'^(?P<prefix>[^{}\r\n]{0,32})\{:(?P<spec>(?:[<>=^])?(?:[ +-])?#?0?(?P<width>[1-9]\d{0,1})?,?(?:\.(?P<prec>\d{1,2}))?[bcdeEfFgGnosxX%]?)\}(?P<suffix>[^{}\r\n]{0,32})$'
+)
+
+
+def _safe_format_binding(fmt_str: Any, val: Any, key: str) -> str:
+    """Safely format a data_binding scalar using a strict single-placeholder whitelist."""
+    if not isinstance(fmt_str, str):
+        raise ValueError(f'数据绑定 "{key}" 的 format 字段须为字符串')
+    m = _SAFE_BINDING_FORMAT.fullmatch(fmt_str)
+    if not m:
+        raise ValueError(
+            f'数据绑定 "{key}" 的 format 模式不合法或存在安全风险: {fmt_str!r} '
+            '（仅允许单个匿名占位符如 "{:.2f}%"、"{:,d}"，禁止属性/下标访问与超宽填充）'
+        )
+    spec = m.group('spec')
+    width = m.group('width')
+    prec = m.group('prec')
+    if (width and int(width) > 64) or (prec and int(prec) > 20):
+        raise ValueError(f'数据绑定 "{key}" 的 format 宽度或精度超出安全上限: {fmt_str!r}')
+    try:
+        formatted = format(val, spec)
+    except (ValueError, TypeError) as exc:
+        raise ValueError(f'数据绑定 "{key}" 无法用格式 {fmt_str!r} 格式化值 {val!r}: {exc}') from exc
+    return f"{m.group('prefix')}{formatted}{m.group('suffix')}"
+
+
 def _load_data_bindings(d: dict[str, Any], base_dir: Path | None) -> tuple[dict[str, str], dict[str, list[list[str]]], dict[str, dict[str, Any]]]:
     """Load Quarto-style local JSON/CSV data_bindings with strict path & SHA-256 verification."""
     bindings = d.get('data_bindings')
@@ -138,7 +165,8 @@ def _load_data_bindings(d: dict[str, Any], base_dir: Path | None) -> tuple[dict[
                 except IndexError as exc:
                     raise ValueError(f'数据绑定 "{key}" CSV 下标越界 (row={row}, col={col}): {rel}') from exc
                 fmt_str = spec.get('format')
-                scalars[key] = fmt_str.format(float(val) if re.fullmatch(r'[+-]?\d+(?:\.\d+)?', val.strip()) else val) if fmt_str else val
+                num_val = float(val) if re.fullmatch(r'[+-]?\d+(?:\.\d+)?', val.strip()) else val
+                scalars[key] = _safe_format_binding(fmt_str, num_val, key) if fmt_str else val
             else:
                 tables[key] = rows
         elif ext == '.json':
@@ -149,7 +177,7 @@ def _load_data_bindings(d: dict[str, Any], base_dir: Path | None) -> tuple[dict[
             else:
                 fmt_str = spec.get('format')
                 if fmt_str:
-                    scalars[key] = fmt_str.format(val)
+                    scalars[key] = _safe_format_binding(fmt_str, val, key)
                 else:
                     scalars[key] = str(val)
         else:

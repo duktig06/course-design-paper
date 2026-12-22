@@ -184,7 +184,8 @@ def inspect():
 
 
 if __name__ == "__main__":
-    if hasattr(sys.stdout, "reconfigure"):
-        try: sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-        except Exception: pass
+    for _stream in (sys.stdout, sys.stderr):
+        if hasattr(_stream, "reconfigure"):
+            try: _stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception: pass
     print(json.dumps(inspect(), ensure_ascii=False))

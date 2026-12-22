@@ -643,9 +643,36 @@ class PaperTests(unittest.TestCase):
         self.assertEqual(verify(DOI='10.1234/other')['status'],'metadata_mismatch')
         self.assertEqual(verify(author=[])['status'],'unverified_manual_check')
         self.assertEqual(verify(published={'date-parts':[[2021]]})['fields']['year'],'mismatch')
-        for exc,status in [(TimeoutError(),'lookup_unavailable'),(HTTPError('test',404,'missing',{},None),'doi_not_found')]:
+        for exc,status in [(TimeoutError(),'lookup_unavailable'),(HTTPError('test',404,'missing',{},io.BytesIO(b'')),'doi_not_found')]:
             with patch('urllib.request.urlopen',side_effect=exc):
                 self.assertEqual(cite.verify_online_entry(entry)['status'],status)
+
+    def test_data_binding_blocks_format_injection_and_dos(self):
+        from citation_tokens import _load_data_bindings
+        metrics = self.root / 'metrics.json'
+        metrics.write_text(json.dumps({'acc': 0.9123, 'count': 1234}), encoding='utf-8')
+        csv_file = self.root / 'metrics.csv'
+        csv_file.write_text('name,val\nA,0.5\n', encoding='utf-8')
+        # Valid safe formats succeed
+        scalars, _, _ = _load_data_bindings(
+            {'data_bindings': {
+                'acc': {'file': 'metrics.json', 'path': 'acc', 'format': '{:.2%}'},
+                'cnt': {'file': 'metrics.json', 'path': 'count', 'format': 'N={:,d} 个'},
+                'cval': {'file': 'metrics.csv', 'row': 1, 'col': 1, 'format': '{:.2f}'},
+            }},
+            self.root,
+        )
+        self.assertEqual(scalars['acc'], '91.23%')
+        self.assertEqual(scalars['cnt'], 'N=1,234 个')
+        self.assertEqual(scalars['cval'], '0.50')
+        # Attribute/index injection and memory DoS widths must fail closed
+        for bad_fmt in ('{0.__class__}', '{0.__init__.__globals__}', '{0[0]}', '{0:999999999}', '{:999999999}', '{a}'):
+            with self.subTest(bad_fmt=bad_fmt):
+                with self.assertRaises(ValueError):
+                    _load_data_bindings(
+                        {'data_bindings': {'x': {'file': 'metrics.json', 'path': 'acc', 'format': bad_fmt}}},
+                        self.root,
+                    )
 
     def test_openalex_second_author_cannot_replace_first(self):
         record = dict(title='Sample Study',publication_year=2020,
