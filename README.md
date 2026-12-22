@@ -212,60 +212,97 @@ flowchart LR
 <a id="quickstart"></a>
 ## 快速开始
 
-根据当前环境选择一种方式即可开始使用：
+根据你的使用习惯，**3 选 1** 即可开始（无需配置任何 API 密钥）：
 
-### 方式一：安装为本地 AI 客户端技能（推荐）
+| 方式 | 适合人群 | 需要准备什么 | 能做什么 |
+| --- | --- | --- | --- |
+| **方式一：网页 AI 零安装** | 只想立刻试用，不想装软件 | 浏览器（DeepSeek / Kimi / 豆包等） | 选题、列大纲、查文献漏洞、降 AI 味审校 |
+| **方式二：装进 AI 编程软件（推荐）** | 习惯用对话让 AI 自动干活 | Cursor / Claude Code / Codex / Antigravity 任选其一 | **自动跑课设代码截图 + 按模板出 Word + 验收报告** |
+| **方式三：纯离线命令行** | 不用 AI 账号，只想本地排版 | 电脑装好 Python 3.10+ | 本地一键将 Markdown 排成 Word + 引文核验 + 验收报告 |
 
-兼容遵循开放 Agent Skills 规范的本地客户端：
+---
 
-1. 前往 [GitHub Releases 最新版本](https://github.com/duktig06/course-design-paper/releases/latest) 下载最新版本的 `.zip` 安装包并解压（或使用 `git clone`）。
-2. 将解压后的 `course-design-paper` 目录放置到对应技能路径（确认目录内直接包含 `SKILL.md` 与 `scripts/`）：
+### 方式一：网页 AI 零安装（1 分钟上手）
 
-| AI 客户端 | 技能安装路径 |
-| --- | --- |
-| **Codex / Antigravity** | `~/.agents/skills/course-design-paper/` |
-| **Claude Code** | `~/.claude/skills/course-design-paper/` |
-| **Cursor（项目级）** | `<项目目录>/.cursor/skills/course-design-paper/` |
-| **OpenCode / Gemini CLI** | `~/.opencode/skills/course-design-paper/` 或 `~/.gemini/skills/course-design-paper/` |
+不用下载任何文件，直接用浏览器就能开始：
 
-3. 新建对话，将你的课设代码路径、任务书、初稿或学校模板交给 AI 即可（参考下方对话指令）。
+1. 点击打开 [web-ai-prompt.md](web-ai-prompt.md)，点击页面右上角的 **Copy（复制）** 按钮，复制全部内容；
+2. 打开 **DeepSeek / Kimi / 豆包 / ChatGPT / Claude** 任意网页版，把刚才复制的内容作为第一条消息发送；
+3. 接着把你的题目、课程任务书或论文草稿发给它，即可开始选题、列大纲、补齐证据与审校。
 
-### 方式二：网页 AI 零安装试用
+> 网页模式仅负责文本阶段的写作与审稿；若需要**自动运行课设代码截图并直接导出 Word（`.docx`）**，请使用下方方式二或方式三。
 
-若暂不配置本地环境，可直接在 **DeepSeek / Kimi / 豆包 / ChatGPT / Claude 网页版** 中启用 Tier 0 学术约束与审校规范：
+---
 
-1. 打开仓库中的 [web-ai-prompt.md](web-ai-prompt.md) 并复制全部提示词；
-2. 粘贴至网页 AI 对话框作为首条消息发送；
-3. 随后附上题目、任务书或草稿即可开始选题、列纲、核对证据与审稿。
+### 方式二：装进本地 AI 软件，直接说话干活（最推荐，不用记命令）
 
-### 方式三：独立 Python 命令行（完全离线）
+适合使用 **Cursor、Claude Code、Codex、Antigravity、OpenCode、Gemini CLI** 的同学，全程只需 3 步（**不需要安装 Git**）：
 
-准备 Git 与 Python 3.10+，执行以下命令即可运行内置完整示例并输出 Word 与验收报告：
+**第 1 步：下载并解压安装包**
+1. 打开 [最新版本下载页](https://github.com/duktig06/course-design-paper/releases/latest)；
+2. 往下滑到 **Assets** 区域，点击下载 `course-design-paper-v1.3.0.zip`（若已有更新版本，下载最新的 `.zip`）；
+3. 右键解压，得到一个名为 `course-design-paper` 的文件夹。  
+   *注意：点进这个文件夹后，应该直接能看到 `SKILL.md` 和 `scripts` 文件夹；如果多套了一层 `course-design-paper`，请把里面那一层拿出来。*
 
-**macOS / Linux：**
-```sh
-git clone https://github.com/duktig06/course-design-paper.git
-cd course-design-paper
-python3 scripts/run.py setup --install --venv .venv --verify
-python3 scripts/run.py build examples/complete.json --out ../demo-final
-```
+**第 2 步：把文件夹放进对应 AI 软件的技能目录**
 
-**Windows PowerShell：**
-```powershell
-git clone https://github.com/duktig06/course-design-paper.git
-cd course-design-paper
-py -3 scripts/run.py setup --install --venv .venv --verify
-py -3 scripts/run.py build examples/complete.json --out ../demo-final
-```
-> Windows 用户运行下文其他命令时，将 `python3` 替换为 `py -3` 即可。
+如果下面对应的文件夹还不存在，直接手动新建即可：
 
-**查看输出结果**：打开上一级目录中的 `../demo-final/`：
-- 查看 `compliance-report.md`，核对通过项、未通过项与待人工核查项（可用 `--report-name` 自定义文件名）；
-- 打开终端返回中 `output_docx` 指向的 Word 文件：
-  - Tier 3 环境（已装 LibreOffice 与中文字体）：生成 `report.docx`、`check.pdf` 及逐页预览图；
-  - Tier 2 环境（未装 LibreOffice）：生成 `draft.docx`，在 Word 或 WPS 中右键目录执行 **“更新域 → 更新整个目录”** 即可。
+| 你用的 AI 软件 | Windows 放置路径（把 `你的用户名` 换成自己电脑的用户名） | macOS / Linux 放置路径 |
+| --- | --- | --- |
+| **Codex / Antigravity** | `C:\Users\你的用户名\.agents\skills\course-design-paper\` | `~/.agents/skills/course-design-paper/` |
+| **Claude Code** | `C:\Users\你的用户名\.claude\skills\course-design-paper\` | `~/.claude/skills/course-design-paper/` |
+| **Cursor（放在论文文件夹内）** | `<你的论文文件夹>\.cursor\skills\course-design-paper\` | `<你的论文文件夹>/.cursor/skills/course-design-paper/` |
+| **OpenCode / Gemini CLI** | `C:\Users\你的用户名\.opencode\skills\course-design-paper\`（或 `.gemini`） | `~/.opencode/skills/course-design-paper/`（或 `~/.gemini`） |
 
-> **环境检测与可选扩展**：执行 `python3 scripts/run.py setup --check` 可查看本机能力层级；支持通过 `CDP_PYTHON` 指定 Python 路径、`SOFFICE` 指定 LibreOffice 路径；读取 Excel 评分表时在安装命令后加 `--with-excel`；Web 项目自动截图需 Node.js 18+ 与 Playwright（详见 [运行条件](references/runtime.md) 与 [运行与截图规范](references/evidence.md)）。
+**第 3 步：重开对话，直接发指令**
+- 重新打开你的 AI 软件并新建一个对话；
+- 直接照抄下方 [装好后的常用对话指令](#prompts)，把里面的课设代码路径、初稿文件和学校模板换成你自己的文件即可（如需安装 Python 排版依赖，AI 会自动帮你完成）。
+
+---
+
+### 方式三：纯离线命令行生成 Word（无需 AI 账号）
+
+如果你不想装 AI 客户端，只需装好 Python，3 步即可跑通官方示例并导出 Word：
+
+**准备环境**：若电脑未安装 Python，请先到 [Python 官网](https://www.python.org/downloads/) 下载安装 **Python 3.10 或更高版本**（**Windows 安装时务必勾选窗口最底部的 `Add python.exe to PATH`**）。
+
+**第 1 步：下载并解压**
+- 前往 [最新版本下载页](https://github.com/duktig06/course-design-paper/releases/latest)，下载 `course-design-paper-v*.zip` 并解压到任意英文或中文路径（例如桌面或 D 盘）。
+
+**第 2 步：打开终端，粘贴运行 2 条命令**
+
+- **Windows**：双击打开解压后的 `course-design-paper` 文件夹 → 在文件夹空白处**右键 → 在终端中打开**（Win10 可按住 `Shift` 右键选“在此处打开 PowerShell 窗口”），依次运行：
+  ```powershell
+  py -3 scripts/run.py setup --install --venv .venv --verify
+  py -3 scripts/run.py build examples/complete.json --out ../demo-final
+  ```
+- **macOS / Linux**：打开「终端」，先输入 `cd `（注意后面有个空格），把解压后的 `course-design-paper` 文件夹拖进终端窗口后按回车，再依次运行：
+  ```sh
+  python3 scripts/run.py setup --install --venv .venv --verify
+  python3 scripts/run.py build examples/complete.json --out ../demo-final
+  ```
+
+> 两条命令的作用：第 1 条自动安装所需依赖（只需运行一次）；第 2 条用内置示例生成一份完整 Word 与验收报告。运行完即可把 `examples/complete.json` 换成你自己的 Markdown 论文（如 `../paper.md`）。
+
+**第 3 步：打开生成的 Word 与验收报告**
+- 回到上一级目录，打开新生成的 `demo-final` 文件夹：
+  1. 双击打开 `report.docx`（或 `draft.docx`）即可查看可编辑的规范 Word；
+  2. 打开 `compliance-report.md` 查看逐项格式验收结果；
+  3. 如果输出的是 `draft.docx`（说明电脑未装 LibreOffice），用 **Word 或 WPS 打开后，右键目录 → 选择“更新域 → 更新整个目录”**，页码会自动刷新。
+
+<details>
+<summary>进阶选项：Git 克隆安装、自定义路径与可选扩展（按需展开）</summary>
+
+- **习惯使用 Git 的开发者**，可直接克隆源码仓库：
+  ```sh
+  git clone https://github.com/duktig06/course-design-paper.git
+  cd course-design-paper
+  ```
+- **检查当前电脑环境层级**：运行 `python3 scripts/run.py setup --check`（Windows 将 `python3` 换为 `py -3`）。
+- **自定义路径与扩展**：支持通过环境变量 `CDP_PYTHON` 指定 Python 路径、`SOFFICE` 指定 LibreOffice 路径；需要读取 Excel 评分表时在安装命令后加 `--with-excel`；最小依赖安装可加 `--minimal`；Web 项目自动截图需 Node.js 18+ 与 Playwright（详见 [运行条件](references/runtime.md) 与 [运行与截图规范](references/evidence.md)）。
+
+</details>
 
 ---
 

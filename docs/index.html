@@ -1160,60 +1160,60 @@
       <div class="container">
         <div class="section-head">
           <div class="section-kicker">QUICK START</div>
-          <h2 class="section-title">选择适合你的使用方式</h2>
-          <p class="section-desc">无论你习惯命令行、本地 AI 编程客户端，还是只想在网页 AI 里直接试用，都可以立刻上手。</p>
+          <h2 class="section-title">3 步上手，无需折腾复杂环境</h2>
+          <p class="section-desc">不用装 Git，也不用配 API 密钥——选一个你最顺手的方式，跟着步骤做即可开始。</p>
         </div>
         <div class="install-box">
           <div class="install-tabs" role="tablist" aria-label="安装与接入方式">
-            <button class="install-tab active" data-install="unix">macOS / Linux 命令行</button>
-            <button class="install-tab" data-install="win">Windows PowerShell</button>
-            <button class="install-tab" data-install="agent">接入本地 AI 客户端</button>
+            <button class="install-tab active" data-install="agent">接入 AI 软件（最推荐）</button>
             <button class="install-tab" data-install="web">零安装 · 网页 AI</button>
+            <button class="install-tab" data-install="win">Windows 命令行</button>
+            <button class="install-tab" data-install="unix">macOS / Linux 命令行</button>
           </div>
 
-          <div class="install-panel active" id="install-unix">
-            <p style="margin-top:0">准备 Git 和 Python 3.10+，4 行命令跑通完整示例并在 <code>../demo-final/</code> 查看 Word 与验收报告：</p>
-            <div class="code-block">
-              <button class="copy-btn" data-copy="git clone https://github.com/duktig06/course-design-paper.git&#10;cd course-design-paper&#10;python3 scripts/run.py setup --install --venv .venv --verify&#10;python3 scripts/run.py build examples/complete.json --out ../demo-final">复制</button>
-              <pre>git clone https://github.com/duktig06/course-design-paper.git
-cd course-design-paper
-python3 scripts/run.py setup --install --venv .venv --verify
-python3 scripts/run.py build examples/complete.json --out ../demo-final</pre>
-            </div>
-            <p class="install-note">已有 Word 初稿？直接运行：<code>python3 scripts/run.py check "../论文初稿.docx" --summary</code></p>
-          </div>
-
-          <div class="install-panel" id="install-win">
-            <p style="margin-top:0">在 Windows PowerShell 中使用 <code>py -3</code> 创建独立虚拟环境并运行完整示例：</p>
-            <div class="code-block">
-              <button class="copy-btn" data-copy="git clone https://github.com/duktig06/course-design-paper.git&#10;cd course-design-paper&#10;py -3 scripts/run.py setup --install --venv .venv --verify&#10;py -3 scripts/run.py build examples/complete.json --out ../demo-final">复制</button>
-              <pre>git clone https://github.com/duktig06/course-design-paper.git
-cd course-design-paper
-py -3 scripts/run.py setup --install --venv .venv --verify
-py -3 scripts/run.py build examples/complete.json --out ../demo-final</pre>
-            </div>
-            <p class="install-note">未安装 LibreOffice 时，Windows 端可自动调用本机 Word/WPS COM 后端完成 Tier 3 验真；无自动化环境则降级生成 <code>draft.docx</code> 与带警示横幅的 <code>compliance-report.md</code>。</p>
-          </div>
-
-          <div class="install-panel" id="install-agent">
-            <p style="margin-top:0">遵循开放 Agent Skills 目录规范。将完整仓库放入对应目录（确保目录下直接包含 <code>SKILL.md</code> 与 <code>scripts/</code>），重开会话即可自然语言调用：</p>
+          <div class="install-panel active" id="install-agent">
+            <p style="margin-top:0"><strong>不需要装 Git，也不用记命令</strong>，3 步就能直接跟 AI 对话让它跑代码并排版 Word：</p>
+            <ol style="margin: 0 0 14px; padding-left: 20px; font-size: 14.5px; line-height: 1.8;">
+              <li>打开 <a href="https://github.com/duktig06/course-design-paper/releases/latest" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline">最新版本下载页</a>，在页面下方 <strong>Assets</strong> 中下载 <code>course-design-paper-v1.3.0.zip</code> 并右键解压（确认点进文件夹后直接能看到 <code>SKILL.md</code> 与 <code>scripts</code>，不要多套一层文件夹）；</li>
+              <li>把解压后的 <code>course-design-paper</code> 文件夹放到你所用 AI 软件的技能目录（目录不存在直接新建即可）：</li>
+            </ol>
             <div class="client-grid">
-              <div class="client-item"><strong>Codex / Antigravity</strong><code>~/.agents/skills/course-design-paper/</code></div>
-              <div class="client-item"><strong>Claude Code</strong><code>~/.claude/skills/course-design-paper/</code></div>
-              <div class="client-item"><strong>Cursor（项目级）</strong><code>.cursor/skills/course-design-paper/</code></div>
+              <div class="client-item"><strong>Codex / Antigravity</strong><code>C:\Users\你的用户名\.agents\skills\course-design-paper\</code><br /><code>~/.agents/skills/course-design-paper/</code></div>
+              <div class="client-item"><strong>Claude Code</strong><code>C:\Users\你的用户名\.claude\skills\course-design-paper\</code><br /><code>~/.claude/skills/course-design-paper/</code></div>
+              <div class="client-item"><strong>Cursor（放在论文目录内）</strong><code>&lt;论文文件夹&gt;\.cursor\skills\course-design-paper\</code></div>
               <div class="client-item"><strong>OpenCode / Gemini CLI</strong><code>~/.opencode/skills/</code> 或 <code>~/.gemini/skills/</code></div>
             </div>
-            <p class="install-note">也可以直接从 <a href="https://github.com/duktig06/course-design-paper/releases/latest" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline">GitHub Releases</a> 下载最新版本的 <code>.zip</code> 安装包解压放入技能目录。</p>
+            <p class="install-note"><strong>第 3 步</strong>：重开对话，把你的课设代码、草稿和学校模板交给 AI，直接复制下方“常用指令”发给它即可。</p>
           </div>
 
           <div class="install-panel" id="install-web">
-            <p style="margin-top:0">不想安装 Python 或本地工具？仓库内置精炼版《网页 AI 通用提示词》，适用于 DeepSeek、Kimi、豆包、ChatGPT、Claude 等所有对话窗口：</p>
-            <ul style="margin: 0 0 18px; padding-left: 20px; font-size: 14.5px;">
-              <li>支持选题收窄、三级大纲规划与缺失证据清单梳理；</li>
-              <li>内置防胡编文献与去 AI 套话审校规范，严格隔离正文与辅助说明；</li>
-              <li>适合在写作前期与没有本地环境的电脑上快速推进。</li>
-            </ul>
+            <p style="margin-top:0">不想下载任何文件？1 分钟即可在 DeepSeek、Kimi、豆包、ChatGPT、Claude 网页版中直接使用：</p>
+            <ol style="margin: 0 0 18px; padding-left: 20px; font-size: 14.5px; line-height: 1.8;">
+              <li>点击下方按钮打开提示词页面，点右上角 <strong>Copy（复制）</strong> 复制全文；</li>
+              <li>粘贴到网页 AI 对话框作为第一条消息发送；</li>
+              <li>随后发给它你的题目、任务书或草稿，即可开始选题、列大纲、查文献缺口与去 AI 味审校。</li>
+            </ol>
             <a class="btn btn-accent" href="https://github.com/duktig06/course-design-paper/blob/main/web-ai-prompt.md" target="_blank" rel="noopener">打开并复制网页 AI 通用提示词 →</a>
+          </div>
+
+          <div class="install-panel" id="install-win">
+            <p style="margin-top:0">无需 Git：装好 <a href="https://www.python.org/downloads/" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline">Python 3.10+</a>（安装时务必勾选底部的 <strong>Add python.exe to PATH</strong>），下载解压 <a href="https://github.com/duktig06/course-design-paper/releases/latest" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline">最新 .zip 安装包</a> 后，在文件夹空白处<strong>右键 → 在终端中打开</strong>，粘贴运行 2 条命令：</p>
+            <div class="code-block">
+              <button class="copy-btn" data-copy="py -3 scripts/run.py setup --install --venv .venv --verify&#10;py -3 scripts/run.py build examples/complete.json --out ../demo-final">复制</button>
+              <pre>py -3 scripts/run.py setup --install --venv .venv --verify
+py -3 scripts/run.py build examples/complete.json --out ../demo-final</pre>
+            </div>
+            <p class="install-note">运行完成后，打开上一级目录的 <code>demo-final</code> 文件夹即可看到 Word 与 <code>compliance-report.md</code>；若生成的是 <code>draft.docx</code>，在 Word/WPS 中右键目录选择“更新整个目录”即可（已装 Word/WPS 时也支持自动调用 Windows COM 分页验真）。</p>
+          </div>
+
+          <div class="install-panel" id="install-unix">
+            <p style="margin-top:0">装好 Python 3.10+，下载解压 <a href="https://github.com/duktig06/course-design-paper/releases/latest" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline">最新 .zip 安装包</a> 后，打开「终端」输入 <code>cd </code> 并将文件夹拖入终端回车，粘贴运行 2 条命令即可在 <code>../demo-final/</code> 查看 Word 与验收报告：</p>
+            <div class="code-block">
+              <button class="copy-btn" data-copy="python3 scripts/run.py setup --install --venv .venv --verify&#10;python3 scripts/run.py build examples/complete.json --out ../demo-final">复制</button>
+              <pre>python3 scripts/run.py setup --install --venv .venv --verify
+python3 scripts/run.py build examples/complete.json --out ../demo-final</pre>
+            </div>
+            <p class="install-note">已有 Word 初稿想先体检？直接运行：<code>python3 scripts/run.py check "../论文初稿.docx" --summary</code></p>
           </div>
         </div>
       </div>
