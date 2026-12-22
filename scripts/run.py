@@ -40,8 +40,24 @@ def _probe_python(exe, need_docx=False):
         return False
 
 
+def _current_python_ok(need_docx=False):
+    if sys.version_info < (3, 10):
+        return False
+    if not need_docx:
+        return True
+    try:
+        import docx  # noqa: F401
+        import lxml  # noqa: F401
+        import PIL  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
 def find_best_python(need_docx=True):
-    """Locate the best Python interpreter (preferring isolated .venv with dependencies installed)."""
+    """Locate the best Python interpreter (preferring current interpreter if ready, then isolated .venv)."""
+    if not os.environ.get("CDP_PYTHON") and _current_python_ok(need_docx=need_docx):
+        return sys.executable, need_docx or _current_python_ok(need_docx=True)
     candidates = []
     override = os.environ.get("CDP_PYTHON")
     if override:
@@ -63,24 +79,45 @@ def find_best_python(need_docx=True):
     return sys.executable, False
 
 
-def _exec_script(py_exe, script_name, extra_args, capture=False):
+def _exec_script(py_exe, script_name, extra_args, capture=False, timeout=300):
     env = os.environ.copy()
     env["PYTHONUTF8"] = "1"
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     cmd = [py_exe, "-B", "-X", "utf8", str(SCRIPT_DIR / script_name), *extra_args]
     if capture:
-        return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", env=env)
-    return subprocess.run(cmd, env=env)
+        return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", env=env, timeout=timeout)
+    return subprocess.run(cmd, env=env, timeout=timeout)
+
+
+def _resolve_out_dir(out_dir: Path, overwrite: bool, auto_version: bool) -> Path | None:
+    if not out_dir.exists():
+        return out_dir
+    if overwrite:
+        import shutil
+        shutil.rmtree(out_dir)
+        return out_dir
+    if auto_version:
+        n = 2
+        while True:
+            cand = out_dir.with_name(f"{out_dir.name}-{n}")
+            if not cand.exists():
+                return cand
+            n += 1
+    return None
 
 
 def run_build_pipeline(args):
     draft = Path(args.draft).resolve()
-    out_dir = Path(args.out).resolve()
+    raw_out = Path(args.out).resolve()
     if not draft.is_file():
         print(json.dumps({"ok": False, "error": f"找不到草稿文件: {draft}"}, ensure_ascii=False))
         return 1
-    if out_dir.exists():
-        print(json.dumps({"ok": False, "error": f"输出目录已存在，请换用新目录名: {out_dir}"}, ensure_ascii=False))
+    out_dir = _resolve_out_dir(raw_out, overwrite=bool(args.overwrite), auto_version=bool(args.auto_version))
+    if out_dir is None:
+        print(json.dumps({
+            "ok": False,
+            "error": f"输出目录已存在: {raw_out}（请换用新目录名，或传入 --overwrite 覆盖 / --auto-version 自动递增目录名）",
+        }, ensure_ascii=False))
         return 1
 
     template = Path(args.template).resolve() if args.template else None
@@ -162,7 +199,8 @@ def run_build_pipeline(args):
         merge_notes.append(note)
 
     # Run unified check_all + compliance report on built_docx (and OOXML check on merged copy if merged)
-    comp_md = out_dir / "验收报告.md"
+    report_name = Path(args.report_name).name if args.report_name else "compliance-report.md"
+    comp_md = out_dir / report_name
     check_args = [str(built_docx), "--draft", str(draft), "--compliance-md", str(comp_md), "--summary"]
     if layout_path and layout_path.is_file():
         check_args.extend(["--layout", str(layout_path)])
@@ -185,9 +223,12 @@ def run_build_pipeline(args):
         errors.insert(0, "合并副本 OOXML 校验失败，请检查模板和合并边界")
         if counts:
             counts["blocking_errors"] += 1
+    effective_tier = tier if used_preview else min(tier, 2)
     summary = {
         "ok": chk.returncode == 0 and bool(chk_data.get("passed")) and merged_ooxml_ok is not False,
-        "tier": tier,
+        "tier": effective_tier,
+        "detected_tier": tier,
+        "effective_tier": effective_tier,
         "output_docx": str(final_docx),
         "compliance_report_md": str(comp_md) if comp_md.is_file() else None,
         "blocking_errors": errors,
@@ -271,6 +312,9 @@ def main():
         ap.add_argument("--back-from", type=int, help="Optional 1-based start element index for --keep-back")
         ap.add_argument("--preset", help="Optional preset id for compliance comparison")
         ap.add_argument("--draft-only", action="store_true", help="Skip LibreOffice pagination and build draft-only Word")
+        ap.add_argument("--overwrite", action="store_true", help="Overwrite existing output directory")
+        ap.add_argument("--auto-version", action="store_true", help="Auto-increment output directory name if it already exists")
+        ap.add_argument("--report-name", default="compliance-report.md", help="Compliance report Markdown filename (default: compliance-report.md)")
         ap.add_argument("--compact", action="store_true", help="Compact JSON output to minimize AI token usage")
         return run_build_pipeline(ap.parse_args(rest))
 

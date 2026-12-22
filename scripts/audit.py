@@ -255,7 +255,8 @@ def navigation(
             page_num = int(page_digits)
         elif allow_uncached_toc and layout is None:
             if not warned_uncached_toc:
-                warnings.append('目录页码尚未经 LibreOffice 缓存（Tier 2 模式），请在 Microsoft Word / WPS 中右键目录选择「更新整个目录」')
+                if not any('Tier 2' in w and '目录' in w for w in warnings):
+                    warnings.append('目录页码尚未经 LibreOffice 缓存（Tier 2 模式），请在 Microsoft Word / WPS 中右键目录选择「更新整个目录」')
                 warned_uncached_toc = True
         else:
             errors.append(f'目录第{entry_idx}项无页码缓存或右定位符')

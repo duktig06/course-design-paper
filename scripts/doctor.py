@@ -9,6 +9,39 @@ import shutil
 import sys
 
 
+def _find_windows_soffice():
+    """Search Windows registry and common drive letters for LibreOffice soffice.exe."""
+    if os.name == "nt":
+        try:
+            import winreg
+            for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+                for key_path in (
+                    r"SOFTWARE\LibreOffice\UNO\InstallPath",
+                    r"SOFTWARE\WOW6432Node\LibreOffice\UNO\InstallPath",
+                ):
+                    try:
+                        with winreg.OpenKey(hive, key_path) as key:
+                            install_dir, _ = winreg.QueryValueEx(key, "")
+                            cand = Path(install_dir) / "soffice.exe"
+                            if cand.is_file():
+                                return str(cand)
+                    except OSError:
+                        continue
+        except Exception:
+            pass
+    for drive in ("C:", "D:", "E:", "F:"):
+        for sub in (
+            "Program Files\\LibreOffice\\program\\soffice.exe",
+            "Program Files (x86)\\LibreOffice\\program\\soffice.exe",
+            "LibreOffice\\program\\soffice.exe",
+            "Software\\LibreOffice\\program\\soffice.exe",
+        ):
+            cand = Path(f"{drive}\\{sub}")
+            if cand.is_file():
+                return str(cand)
+    return None
+
+
 def find_soffice():
     override = os.environ.get("SOFFICE")
     if override:
@@ -28,6 +61,9 @@ def find_soffice():
     ):
         if Path(candidate).is_file():
             return candidate, False
+    win_found = _find_windows_soffice() if os.name == "nt" else None
+    if win_found:
+        return win_found, False
     return None, False
 
 
@@ -82,18 +118,44 @@ def venv_python(base):
     return Path(base) / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
 
+def _is_windows_store_stub(exe_path):
+    """Filter out Microsoft Store python.exe app execution alias stubs."""
+    return "windowsapps" in str(exe_path).replace("/", "\\").lower()
+
+
+def _detect_playwright(node_exe):
+    """Check whether Playwright is resolvable by Node.js (distinct from merely having node installed)."""
+    if not node_exe:
+        return False
+    import subprocess
+    try:
+        res = subprocess.run(
+            [node_exe, "-e", "require.resolve('playwright')"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        )
+        return res.returncode == 0
+    except Exception:
+        return False
+
+
 def python_candidates(*, versioned_only=False):
-    names = ("python3.13", "python3.12", "python3.11", "python3.10")
+    names = ("python3.14", "python3.13", "python3.12", "python3.11", "python3.10")
     if not versioned_only:
         names += ("python3", "python")
     candidates = []
     for name in names:
         hit = shutil.which(name)
-        if hit and hit not in candidates:
+        if hit and not _is_windows_store_stub(hit) and hit not in candidates:
             candidates.append(hit)
     for extra in (
+        "/opt/homebrew/bin/python3.14",
+        "/opt/homebrew/bin/python3.13",
         "/opt/homebrew/bin/python3.12",
         "/opt/homebrew/bin/python3.11",
+        "/usr/local/bin/python3.14",
+        "/usr/local/bin/python3.13",
         "/usr/local/bin/python3.12",
         "/usr/local/bin/python3.11",
     ):
@@ -102,7 +164,7 @@ def python_candidates(*, versioned_only=False):
     return candidates
 
 
-def _compute_tier(py_ok, packages, renderer, cjk_font, node):
+def _compute_tier(py_ok, packages, renderer, cjk_font, node, playwright_ok=False):
     core_ok = py_ok and all(packages.get(p) for p in ("python-docx", "lxml", "Pillow"))
     render_ok = core_ok and bool(packages.get("pypdfium2")) and bool(renderer) and bool(cjk_font)
     if render_ok:
@@ -126,7 +188,7 @@ def _compute_tier(py_ok, packages, renderer, cjk_font, node):
         "compliance_report": core_ok,
         "auto_pagination_preview": render_ok,
         "excel_rubric_parsing": py_ok and bool(packages.get("openpyxl")),
-        "web_screenshot_capture": bool(node),
+        "web_screenshot_capture": bool(node and playwright_ok),
     }
     return tier, tier_label, capabilities
 
@@ -142,9 +204,10 @@ def inspect():
     cjk_font, cjk_fonts = _detect_cjk_fonts()
     py_ok = sys.version_info >= (3, 10)
     node = shutil.which("node")
+    playwright_ok = _detect_playwright(node)
     uv = shutil.which("uv")
     launcher = shutil.which("py")
-    tier, tier_label, capabilities = _compute_tier(py_ok, packages, renderer, cjk_font, node)
+    tier, tier_label, capabilities = _compute_tier(py_ok, packages, renderer, cjk_font, node, playwright_ok=playwright_ok)
     sys_name = platform.system()
     os_key = "macos" if sys_name == "Darwin" else ("windows" if sys_name == "Windows" else "linux")
 
@@ -175,6 +238,7 @@ def inspect():
         cjk_fonts=cjk_fonts,
         pandoc=shutil.which("pandoc"),
         node=node,
+        playwright=playwright_ok,
         uv=uv,
         tier=tier,
         tier_label=tier_label,

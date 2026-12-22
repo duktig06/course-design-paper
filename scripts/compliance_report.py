@@ -349,6 +349,7 @@ def compose_report(docx_path, draft_data, preset_id, rules_path, layout, audit_r
         file=str(docx_path),
         spec_source=source_label,
         spec_meta=spec_meta,
+        paginated=bool(layout),
         passed=counts['FAIL'] == 0,
         summary_counts=counts,
         items=rows,
@@ -359,15 +360,22 @@ def render_markdown(report):
     c = report['summary_counts']
     icon = {'PASS': '✅ 通过', 'FAIL': '❌ 未通过', 'MANUAL': '⚠️ 待人工核查', 'N/A': '➖ 不适用'}
     lines = [
-        f"# 格式要求与实测结果验收报告",
+        "# 格式要求与实测结果验收报告",
         "",
+    ]
+    if not report.get('paginated', True):
+        lines.extend([
+            "> **⚠️ 未分页验证警示（Tier 2 模式）**：本次构建未执行 LibreOffice 分页渲染，**未做分页与三线表矢量验真**（目录真实页码、跨页断表、页尾孤行与矢量表格边框均未实测验证）。请务必在 Microsoft Word / WPS 中打开文档，右键目录选择「更新整个目录」后逐页人工核查。",
+            "",
+        ])
+    lines.extend([
         f"- **待检文件**：`{report['file']}`",
         f"- **对照规范**：{report['spec_source']}",
         f"- **汇总统计**：✅ 通过 {c['PASS']} 项 ｜ ❌ 未通过 {c['FAIL']} 项 ｜ ⚠️ 待人工核查 {c['MANUAL']} 项 ｜ ➖ 不适用 {c['N/A']} 项",
         "",
         "| 类别 | 检查项目 | 规范要求 | 实测结果 | 状态 | 说明/修正建议 |",
         "| --- | --- | --- | --- | --- | --- |",
-    ]
+    ])
     for r in report['items']:
         def esc(s):
             return str(s).replace('|', '\\|').replace('\n', ' ')
