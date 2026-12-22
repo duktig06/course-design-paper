@@ -217,7 +217,7 @@ flowchart LR
 | 方式 | 适合人群 | 需要准备什么 | 能做什么 |
 | --- | --- | --- | --- |
 | **方式一：网页 AI 零安装** | 只想立刻试用，不想装软件 | 浏览器（DeepSeek / Kimi / 豆包等） | 选题、列大纲、查文献漏洞、降 AI 味审校 |
-| **方式二：装进 AI 编程软件（推荐）** | 习惯用对话让 AI 自动干活 | Cursor / Claude Code / Codex / Antigravity 任选其一 | **自动跑课设代码截图 + 按模板出 Word + 验收报告** |
+| **方式二：装进 AI 编程软件（推荐）** | 习惯对话干活，**发一句话让 AI 自己装** | Cursor / Claude Code / Codex / Antigravity 任选其一 | **自动跑课设代码截图 + 按模板出 Word + 验收报告** |
 | **方式三：纯离线命令行** | 不用 AI 账号，只想本地排版 | 电脑装好 Python 3.10+ | 本地一键将 Markdown 排成 Word + 引文核验 + 验收报告 |
 
 ---
@@ -234,9 +234,26 @@ flowchart LR
 
 ---
 
-### 方式二：装进本地 AI 软件，直接说话干活（最推荐，不用记命令）
+### 方式二：装进本地 AI 软件，直接说话干活（最推荐）
 
-适合使用 **Cursor、Claude Code、Codex、Antigravity、OpenCode、Gemini CLI** 的同学，全程只需 3 步（**不需要安装 Git**）：
+适合 **Antigravity、Cursor、Claude Code、Codex、OpenCode、Gemini CLI** 等带终端能力的本地 AI 软件。
+
+#### 方法 A：把链接发给 AI，让它自己帮你装（最省事，复制一句话就行）
+
+打开你的本地 AI 软件，**直接复制下面这段话发给它**：
+
+```text
+请帮我安装这个技能：https://github.com/duktig06/course-design-paper
+请下载它的最新 Release 安装包（或克隆仓库）放到你当前客户端对应的 skills 技能目录中（确保目录内直接包含 SKILL.md 和 scripts/），安装好 Python 排版依赖并做一次环境自检，完成后告诉我如何开始使用。
+```
+
+- 如果 AI 弹窗询问是否允许联网或执行安装命令，点**允许**即可；
+- 提示安装完成后，**新开一个对话**（或重启软件）让技能生效，随后直接照抄下方 [装好后的常用对话指令](#prompts) 开始写论文、跑代码截图和排版。
+
+<details>
+<summary>方法 B：手动下载 .zip 安装（如果 AI 无法联网或更习惯自己放文件，点击展开）</summary>
+
+全程只需 3 步（**不需要安装 Git**）：
 
 **第 1 步：下载并解压安装包**
 1. 打开 [最新版本下载页](https://github.com/duktig06/course-design-paper/releases/latest)；
@@ -258,6 +275,8 @@ flowchart LR
 **第 3 步：重开对话，直接发指令**
 - 重新打开你的 AI 软件并新建一个对话；
 - 直接照抄下方 [装好后的常用对话指令](#prompts)，把里面的课设代码路径、初稿文件和学校模板换成你自己的文件即可（如需安装 Python 排版依赖，AI 会自动帮你完成）。
+
+</details>
 
 ---
 

@@ -1172,18 +1172,27 @@
           </div>
 
           <div class="install-panel active" id="install-agent">
-            <p style="margin-top:0"><strong>不需要装 Git，也不用记命令</strong>，3 步就能直接跟 AI 对话让它跑代码并排版 Word：</p>
-            <ol style="margin: 0 0 14px; padding-left: 20px; font-size: 14.5px; line-height: 1.8;">
-              <li>打开 <a href="https://github.com/duktig06/course-design-paper/releases/latest" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline">最新版本下载页</a>，在页面下方 <strong>Assets</strong> 中下载 <code>course-design-paper-v1.3.0.zip</code> 并右键解压（确认点进文件夹后直接能看到 <code>SKILL.md</code> 与 <code>scripts</code>，不要多套一层文件夹）；</li>
-              <li>把解压后的 <code>course-design-paper</code> 文件夹放到你所用 AI 软件的技能目录（目录不存在直接新建即可）：</li>
-            </ol>
-            <div class="client-grid">
-              <div class="client-item"><strong>Codex / Antigravity</strong><code>C:\Users\你的用户名\.agents\skills\course-design-paper\</code><br /><code>~/.agents/skills/course-design-paper/</code></div>
-              <div class="client-item"><strong>Claude Code</strong><code>C:\Users\你的用户名\.claude\skills\course-design-paper\</code><br /><code>~/.claude/skills/course-design-paper/</code></div>
-              <div class="client-item"><strong>Cursor（放在论文目录内）</strong><code>&lt;论文文件夹&gt;\.cursor\skills\course-design-paper\</code></div>
-              <div class="client-item"><strong>OpenCode / Gemini CLI</strong><code>~/.opencode/skills/</code> 或 <code>~/.gemini/skills/</code></div>
+            <p style="margin-top:0"><strong>最省事的方法：直接复制下面这段话发给你的本地 AI 软件</strong>（Antigravity / Cursor / Claude Code / Codex / OpenCode / Gemini CLI），让 AI 自动下载并装好技能与依赖：</p>
+            <div class="code-block">
+              <button class="copy-btn" data-copy="请帮我安装这个技能：https://github.com/duktig06/course-design-paper&#10;请下载它的最新 Release 安装包（或克隆仓库）放到你当前客户端对应的 skills 技能目录中（确保目录内直接包含 SKILL.md 和 scripts/），安装好 Python 排版依赖并做一次环境自检，完成后告诉我如何开始使用。">复制</button>
+              <pre style="white-space:pre-wrap;word-break:break-word;">请帮我安装这个技能：https://github.com/duktig06/course-design-paper
+请下载它的最新 Release 安装包（或克隆仓库）放到你当前客户端对应的 skills 技能目录中（确保目录内直接包含 SKILL.md 和 scripts/），安装好 Python 排版依赖并做一次环境自检，完成后告诉我如何开始使用。</pre>
             </div>
-            <p class="install-note"><strong>第 3 步</strong>：重开对话，把你的课设代码、草稿和学校模板交给 AI，直接复制下方“常用指令”发给它即可。</p>
+            <p class="install-note" style="margin-bottom:16px;">弹窗询问联网或运行命令权限时点<strong>允许</strong>；安装完成后<strong>新开一个对话</strong>，直接复制下方“常用指令”即可开始用。</p>
+            <details style="border-top:1px solid var(--border); padding-top:14px;">
+              <summary style="cursor:pointer; font-weight:600; font-size:14px; color:var(--ink);">如果 AI 无法联网，或更习惯手动安装（点击展开手动 3 步）</summary>
+              <ol style="margin: 12px 0 12px; padding-left: 20px; font-size: 14px; line-height: 1.8;">
+                <li>打开 <a href="https://github.com/duktig06/course-design-paper/releases/latest" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline">最新版本下载页</a>，在页面下方 <strong>Assets</strong> 中下载 <code>course-design-paper-v1.3.0.zip</code> 并右键解压（确认点进文件夹后直接能看到 <code>SKILL.md</code> 与 <code>scripts</code>，不要多套一层文件夹）；</li>
+                <li>把解压后的 <code>course-design-paper</code> 文件夹放到对应技能目录（目录不存在直接新建即可）：</li>
+              </ol>
+              <div class="client-grid">
+                <div class="client-item"><strong>Codex / Antigravity</strong><code>C:\Users\你的用户名\.agents\skills\course-design-paper\</code><br /><code>~/.agents/skills/course-design-paper/</code></div>
+                <div class="client-item"><strong>Claude Code</strong><code>C:\Users\你的用户名\.claude\skills\course-design-paper\</code><br /><code>~/.claude/skills/course-design-paper/</code></div>
+                <div class="client-item"><strong>Cursor（放在论文目录内）</strong><code>&lt;论文文件夹&gt;\.cursor\skills\course-design-paper\</code></div>
+                <div class="client-item"><strong>OpenCode / Gemini CLI</strong><code>~/.opencode/skills/</code> 或 <code>~/.gemini/skills/</code></div>
+              </div>
+              <p class="install-note"><strong>第 3 步</strong>：重开对话，把课设代码、草稿和学校模板交给 AI 即可。</p>
+            </details>
           </div>
 
           <div class="install-panel" id="install-web">
