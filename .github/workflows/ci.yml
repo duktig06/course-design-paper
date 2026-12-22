@@ -14,6 +14,10 @@ jobs:
         include:
           - os: ubuntu-latest
             python: "3.10"
+          - os: ubuntu-latest
+            python: "3.12"
+          - os: ubuntu-latest
+            python: "3.13"
           - os: windows-latest
             python: "3.12"
     runs-on: ${{ matrix.os }}
@@ -22,7 +26,6 @@ jobs:
       run:
         working-directory: course-design-paper
     env:
-      PYTHONUTF8: "1"
       PYTHONDONTWRITEBYTECODE: "1"
     steps:
       - uses: actions/checkout@v6
@@ -37,25 +40,28 @@ jobs:
       - run: python -m pip install -r scripts/requirements.txt
       - run: node --check scripts/capture.cjs
       - run: python scripts/run.py setup --check
-      - run: python scripts/run.py presets list
+      - run: python scripts/presets.py validate
       - run: python scripts/compat_harness.py --summary
-      - run: python scripts/selftest.py
+      - run: python -W error::ResourceWarning -m unittest discover -s tests/unit -v
+      - run: python -W error::ResourceWarning -m unittest discover -s tests/integration -v
+      - run: python -W error::ResourceWarning scripts/selftest.py
       - run: python scripts/eval_suite.py benchmark
       - run: python tools/package_release.py
-      - name: End-to-end Tier 2 build smoke check (Windows without LibreOffice)
+      - name: Windows non-PYTHONUTF8 Chinese path & Tier 2 smoke check
         if: runner.os == 'Windows'
-        shell: bash
+        shell: pwsh
         run: |
-          python scripts/run.py build examples/complete.json --out ../ci-t2-complete
-          python scripts/run.py init --from-md examples/quickstart.md --type 实验报告 --output ../ci-t2-qs.json
-          if python scripts/run.py build ../ci-t2-qs.json --out ../ci-t2-draft; then
-            echo "Expected quickstart.md draft build to fail-closed"
-            exit 1
-          fi
-      - name: End-to-end Tier 3 render & build check (Linux with LibreOffice)
-        if: runner.os == 'Linux'
+          Remove-Item Env:PYTHONUTF8 -ErrorAction SilentlyContinue
+          python scripts/setup_env.py --check --verify
+          python scripts/run.py build examples/complete.json --out "../ci-中文 路径-t2" --draft-only
+          python scripts/run.py init --from-md examples/quickstart.md --type 实验报告 --output "../ci-t2-qs.json"
+          python scripts/run.py build "../ci-t2-qs.json" --out "../ci-t2-draft"
+          if ($LASTEXITCODE -eq 0) { throw "Expected quickstart.md draft build to fail-closed" }
+      - name: Linux Tier 3 render & build check
+        if: runner.os == 'Linux' && matrix.python == '3.12'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libreoffice-writer fonts-noto-cjk
           python tools/smoke_render.py
+          python tools/stress_bench.py --with-preview
           python scripts/run.py build examples/complete.json --out ../ci-t3-complete

@@ -23,6 +23,17 @@ PACKAGE_FILES = (
         '_version audit biblib check_all citation_tokens cite compat_harness compliance_report diagram diagnostics doctor '
         'eval_suite evidence init_draft manuscript native presets preview quality report run runner '
         'sanitize selftest session setup_env sources teacher template win_com').split()),
+    'scripts/cdp/__init__.py',
+    'scripts/cdp/ooxml/__init__.py',
+    'scripts/cdp/ooxml/validate.py',
+    'scripts/cdp/ooxml/extract.py',
+    'scripts/cdp/ooxml/revise.py',
+    'scripts/cdp/ooxml/merge.py',
+    'scripts/cdp/formula/__init__.py',
+    'scripts/cdp/citation/__init__.py',
+    'scripts/cdp/audit/__init__.py',
+    'scripts/cdp/render/__init__.py',
+    'scripts/cdp/presets/__init__.py',
 )
 
 

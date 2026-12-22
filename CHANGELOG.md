@@ -2,6 +2,18 @@
 
 本文件记录 `course-design-paper` 各版本的主要变更。
 
+## [v1.2.0] - 2026-12-22
+
+### 核心体验跃升与闭环能力
+- **Markdown-First 一键编译流（T-18）**：`scripts/init_draft.py` 支持 YAML Frontmatter、Markdown 图片属性（`{width=12 note="..." lead="..." analysis="..."}`）以及同目录 `evidence.json` / `refs.bib` 自动整合；`run.py build paper.md --out ...` 可直接从 Markdown 编译出通过 `complete` 门禁的可编辑 Word 与验收报告。
+- **课设代码自运行与实测截图闭环（T-20）**：新增 `scripts/runner.py`（`run.py exec`）记录命令、退出码、耗时、脱敏日志与 SHA-256 生成 `run-evidence.json`；升级 `scripts/capture.cjs` 增加 `plan.json` Schema 校验、`waitForUrl` 就绪探测、步骤重试、敏感文本自动遮罩及自动输出 `figures.json`；新增可选 `examples/Dockerfile.sandbox` 隔离模板。
+- **Windows Word/WPS COM 分页后端与 `preview.py` 加固（T-13 / T-14）**：新增 `scripts/win_com.py` 支持无 LibreOffice 时在 Windows 通过 Word/WPS COM 导出 PDF；`preview.py` 改为动态读取页面高度、逐行锚定图表题注、书签全半角空白归一化并新增渲染哈希缓存。
+
+### 架构、预设生态与工程质量
+- **声明式高校预设库与万字压力基准（T-19）**：将格式规则抽离为 `presets/*.json` + `presets/schema.json` 自动校验，新增中南大学（`csu-thesis`）、武汉大学（`whu-thesis`）、南京大学（`nju-thesis`）3 套公开参考预设与 `run.py extract --as-preset-pr` 脚手架；新增 `tools/stress_bench.py`（17,200+ 字 / 28 页全量压测基准：Tier 2 0.27s，Tier 3 5.06s）。
+- **模块化子包与结构化诊断（T-15 / T-16）**：新增 `pyproject.toml`（含 ruff/mypy/pytest 配置）、`scripts/cdp/` 领域子包（`ooxml/validate|extract|revise|merge`、`formula`、`citation`、`audit`、`render`、`presets`）、`scripts/diagnostics.py` 统一结构化错误、`scripts/requirements.lock` 与 `--minimal` 最小安装档（含安装失败自动回滚）。
+- **三层测试架构与 CI 矩阵升级（T-17）**：拆分 `tests/unit/`（< 2s 快测）、`tests/integration/` 与 `tests/slow/`，`run.py selftest` 默认跑快测、`--full` 跑全量回归；CI 矩阵覆盖 Python 3.10–3.13、Linux Tier 3 压测与 Windows 清空 `PYTHONUTF8` 中文路径实测。
+
 ## [v1.1.1] - 2026-12-22
 
 ### 安全、跨平台与可靠性修复

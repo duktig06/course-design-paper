@@ -394,6 +394,21 @@ def main():
         py_exe, _ = find_best_python(need_docx=True)
         return _exec_script(py_exe, "template.py", [rest[0], "--" + cmd, *rest[1:]]).returncode
 
+    if cmd == "selftest":
+        py_exe, _ = find_best_python(need_docx=True)
+        if "--full" in rest:
+            forwarded = [a for a in rest if a != "--full"]
+            return _exec_script(py_exe, "selftest.py", forwarded).returncode
+        # Default fast unit tier (< 3s) when tests/unit exists; falls back to selftest.py inside slim zip
+        unit_dir = SKILL_ROOT / "tests" / "unit"
+        if unit_dir.is_dir():
+            env = os.environ.copy()
+            env["PYTHONUTF8"] = "1"
+            env["PYTHONDONTWRITEBYTECODE"] = "1"
+            cmd_args = [py_exe, "-B", "-X", "utf8", "-W", "error::ResourceWarning", "-m", "unittest", "discover", "-s", str(unit_dir), "-v"]
+            return subprocess.run(cmd_args, env=env, timeout=120).returncode
+        return _exec_script(py_exe, "selftest.py", rest).returncode
+
     if cmd in SCRIPT_MAP:
         script_name, need_docx = SCRIPT_MAP[cmd]
         py_exe, _ = find_best_python(need_docx=need_docx)
