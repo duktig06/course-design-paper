@@ -1,9 +1,9 @@
 name: macOS compatibility check
+# Manual-only workflow: GitHub free-tier accounts may not be allocated hosted macOS runners
+# on tag pushes (causing 15m queue cancellations with runner_id=0). Trigger manually via
+# Actions -> "macOS compatibility check" -> "Run workflow" when macOS runners are available.
 on:
   workflow_dispatch:
-  push:
-    tags:
-      - "v*"
 permissions:
   contents: read
 
